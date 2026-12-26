@@ -1,224 +1,131 @@
-# 🎓 ImpactScore - NGO Student Growth Tracker
+# ImpactScore
 
-A comprehensive student growth tracking system designed for NGOs to monitor and enhance student learning outcomes. Built with Next.js 14, TypeScript, and Prisma.
+### NGO Student Growth Tracker
 
-## ✨ Features
+ImpactScore helps education teams support each learner with a clearer view of progress. Teachers can track attendance, award XP and badges, set goals, and share schedules and learning materials. Students and parents get dashboards tailored to their role.
 
-### 🎯 Core Features
-- **Multi-Role Dashboard**: Separate dashboards for Teachers, Students, Parents, and Admins
-- **XP & Leveling System**: Gamified learning with experience points and levels (1500 XP per level)
-- **Badge Awards**: Teachers can award badges for achievements
-- **Goal Setting**: Set and track student goals with progress monitoring
-- **Behavior Evaluation**: Track and evaluate student behavior
-- **Schedule/Timetable Management**: Create and manage class schedules
-- **Attendance Tracking**: Monitor student attendance
-- **Live Classes**: Schedule and manage Google Meet classes
-- **Study Materials**: Upload and share study materials
-- **AI Study Buddy**: AI-powered chat assistant for students (powered by Google Gemini)
+[![Next.js](https://img.shields.io/badge/Next.js-14-black?logo=next.js)](https://nextjs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Prisma](https://img.shields.io/badge/Prisma-6-2D3748?logo=prisma&logoColor=white)](https://www.prisma.io/)
+[![License](https://img.shields.io/badge/license-MIT-2E7D32.svg)](LICENSE)
 
-### 🌐 Multi-Language Support
-- 🇬🇧 English
-- 🇮🇳 हिन्दी (Hindi)
-- 🇮🇳 தமிழ் (Tamil)
-- 🇮🇳 తెలుగు (Telugu)
-- 🇧🇩 বাংলা (Bengali)
+**Repository:** [Zohaib-Karim/Impact-Score--NGO-Student-Growth-Tracker](https://github.com/Zohaib-Karim/Impact-Score--NGO-Student-Growth-Tracker)
 
-### 👥 User Roles
-1. **Admin**: System administration and oversight
-2. **Teacher**: Manage students, award XP, set goals, create schedules
-3. **Student**: View progress, chat with AI buddy, access materials
-4. **Parent**: Monitor child's progress and performance
+## What it includes
 
-## 🚀 Getting Started
+- **Role based dashboards** for admins, teachers, students, and parents
+- **Student growth tracking** with XP, levels, goals, badges, behavior, and attendance
+- **Class management** for schedules, live classes, and study materials
+- **Multilingual interface** with English, Hindi, Tamil, Telugu, and Bengali
+- **AI Study Buddy** for student learning support
+- **SQLite and Prisma** for local data storage and schema management
 
-### Prerequisites
-- Node.js 18+ 
-- npm or yarn or pnpm
+## Screens and roles
 
-### Installation
+| Role | Main activities |
+| --- | --- |
+| Admin | Oversee the learning center and its users |
+| Teacher | Manage students, award XP and badges, set goals, and organize classes |
+| Student | See progress, goals, schedule, and shared resources |
+| Parent | Follow a learner's progress and performance |
 
-1. **Clone the repository**
+## Run locally
+
+### Requirements
+
+- Node.js 18 or newer
+- npm
+
+### 1. Clone and install
+
 ```bash
-git clone <your-repo-url>
-cd nogtacker
-```
-
-2. **Install dependencies**
-```bash
+git clone https://github.com/Zohaib-Karim/Impact-Score--NGO-Student-Growth-Tracker.git
+cd Impact-Score--NGO-Student-Growth-Tracker
 npm install
-# or
-yarn install
-# or
-pnpm install
 ```
 
-3. **Set up environment variables**
+### 2. Configure environment
+
+Create `.env.local` from the example file:
+
 ```bash
-# Copy the example env file
 cp .env.example .env.local
-
-# Edit .env.local and add your API keys
 ```
 
-Required environment variables:
-- `DATABASE_URL`: SQLite database path
-- `JWT_SECRET`: Secret key for JWT authentication
-- `GOOGLE_GENERATIVE_AI_API_KEY`: Google AI API key for AI Study Buddy
+On Windows PowerShell, use `Copy-Item .env.example .env.local`.
 
-4. **Set up the database**
+The example config uses a local SQLite database. Set a private, strong `JWT_SECRET` before running the app. Add `GOOGLE_GENERATIVE_AI_API_KEY` to enable the AI Study Buddy. Keep real credentials in `.env.local`; it is excluded from Git.
+
+### 3. Prepare the database
+
 ```bash
-# Generate Prisma client
 npx prisma generate
-
-# Run migrations
 npx prisma migrate dev
+```
 
-# Seed the database (optional)
+To load sample users and learning data, run:
+
+```bash
 npx prisma db seed
 ```
 
-5. **Run the development server**
+### 4. Start the app
+
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
 ```
 
-6. **Open your browser**
-Navigate to [http://localhost:3000](http://localhost:3000)
+Open [http://localhost:3000](http://localhost:3000).
 
-## 🔑 Demo Accounts
+## Demo accounts
 
-### Teacher Account
-- Email: `teacher@demo.com`
-- Password: `password`
+These accounts are available after running the seed script. Each uses the password `password`.
 
-### Student Account
-- Email: `student@demo.com`
-- Password: `password`
+| Role | Email |
+| --- | --- |
+| Admin | `admin@demo.com` |
+| Teacher | `teacher@demo.com` |
+| Student | `student@demo.com` |
+| Parent | `parent@demo.com` |
 
-### Parent Account
-- Email: `parent@demo.com`
-- Password: `password`
+Use demo credentials only for local development. Change or remove them before deploying a real service.
 
-### Admin Account
-- Email: `admin@demo.com`
-- Password: `password`
+## Useful commands
 
-## 📊 Database Management
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Start the development server |
+| `npm run build` | Build the production app |
+| `npm run start` | Serve the production build |
+| `npm run lint` | Run ESLint |
+| `npx prisma studio` | Browse local database records |
+| `npx prisma migrate dev` | Apply development migrations |
 
-### Prisma Studio (Visual Database Browser)
-```bash
-npx prisma studio
-```
-This will open Prisma Studio at [http://localhost:5555](http://localhost:5555)
+## Project layout
 
-### Database Commands
-```bash
-# View database schema
-npx prisma db pull
-
-# Reset database
-npx prisma migrate reset
-
-# Create new migration
-npx prisma migrate dev --name your_migration_name
+```text
+app/          Next.js pages and API routes
+components/   Shared interface components
+context/      React context providers
+hooks/        Reusable React hooks
+lib/          Database, auth, API, and utility code
+prisma/       Schema, migrations, and seed data
+public/       Static assets and translations
+styles/       Shared styles
 ```
 
-## 🛠️ Tech Stack
+## Built with
 
-- **Framework**: Next.js 14.2.25 (App Router)
-- **Language**: TypeScript
-- **Database**: SQLite (via Prisma ORM)
-- **Styling**: Tailwind CSS
-- **UI Components**: Radix UI, Lucide Icons
-- **AI**: Google Gemini API
-- **Authentication**: JWT-based auth
-- **State Management**: React Context API
+Next.js App Router, React, TypeScript, Tailwind CSS, Prisma, SQLite, Radix UI, and Lucide icons.
 
-## 📁 Project Structure
+## Contributing
 
-```
-nogtacker/
-├── app/                    # Next.js app directory
-│   ├── api/               # API routes
-│   │   ├── auth/         # Authentication endpoints
-│   │   ├── students/     # Student-related endpoints
-│   │   ├── schedules/    # Schedule management
-│   │   └── ai-chat/      # AI chat endpoint
-│   ├── teacher/          # Teacher dashboard
-│   ├── student/          # Student dashboard
-│   ├── parent/           # Parent dashboard
-│   └── admin/            # Admin dashboard
-├── components/            # React components
-├── context/              # React context providers
-├── lib/                  # Utility functions and database
-├── prisma/               # Prisma schema and migrations
-└── public/               # Static assets
-```
+Issues and pull requests are welcome in [this repository](https://github.com/Zohaib-Karim/Impact-Score--NGO-Student-Growth-Tracker). Please describe the change clearly and include steps to reproduce any reported bug.
 
-## 🎨 Key Features Explained
+## License
 
-### XP & Leveling System
-- Students earn XP for various activities
-- 1500 XP required per level
-- Teachers can award XP with categories: homework, participation, test, attendance
-
-### Badge System
-- Predefined badges: Perfect Attendance, Top Performer, Helpful Friend, etc.
-- Teachers award badges to students
-- Badges displayed on student dashboard
-
-### Goal Setting
-- Teachers set goals for students
-- Goals have title, description, progress (0-100%), and deadline
-- Students can track their goal progress
-
-### Schedule/Timetable
-- Teachers create weekly schedules
-- Schedules include: subject, day, time, room, center
-- Students view their personalized timetable
-
-### AI Study Buddy
-- Powered by Google Gemini AI
-- Responds in the student's selected language
-- Provides educational assistance and motivation
-
-## 🌍 Deployment
-
-### Deploy to Vercel
-1. Push your code to GitHub
-2. Import your repository on [Vercel](https://vercel.com)
-3. Add environment variables in Vercel dashboard
-4. Deploy!
-
-### Environment Variables for Production
-Make sure to set these in your deployment platform:
-- `DATABASE_URL`
-- `JWT_SECRET` (use a strong secret!)
-- `GOOGLE_GENERATIVE_AI_API_KEY`
-- `NEXT_PUBLIC_API_URL`
-
-## 🤝 Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-## 📝 License
-
-This project is licensed under the MIT License.
-
-## 🙏 Acknowledgments
-
-- Built for NGOs to track and improve student outcomes
-- Designed with accessibility and multi-language support in mind
-- Powered by modern web technologies
-
-## 📧 Support
-
-For support, email your-email@example.com or open an issue in the repository.
+This project is identified as MIT licensed. See [LICENSE](LICENSE) for the license text.
 
 ---
 
-Made with ❤️ for education and social impact
+Made for education and student growth.

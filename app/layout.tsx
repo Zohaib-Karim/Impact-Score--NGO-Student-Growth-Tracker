@@ -9,7 +9,6 @@ const inter = Inter({ subsets: ["latin"] })
 export const metadata: Metadata = {
   title: "ImpactScore - NGO Student Growth Tracker",
   description: "Gamified learning platform for NGO student progress tracking",
-    generator: 'v0.app'
 }
 
 export default function RootLayout({
