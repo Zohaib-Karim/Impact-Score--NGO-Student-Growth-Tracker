@@ -156,6 +156,7 @@ export function AIStudyBuddy() {
         <Input
           value={input}
           onChange={(e) => setInput(e.target.value)}
+          maxLength={2000}
           placeholder={t("ai.placeholder")}
           className="text-sm rounded-full"
           disabled={isLoading}

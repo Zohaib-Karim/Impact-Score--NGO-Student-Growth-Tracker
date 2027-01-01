@@ -270,7 +270,7 @@ export const apiClient = {
   getChatHistory: () => request<ApiResponse<ChatHistoryMessage[]>>("/ai-chat"),
 
   sendChatMessage: (message: string, language: string) =>
-    request<ApiResponse<{ aiResponse: string }>>("/ai-chat", {
+    request<ApiResponse<{ aiResponse: string; isFallback: boolean }>>("/ai-chat", {
       method: "POST",
       body: JSON.stringify({ message, language }),
     }),

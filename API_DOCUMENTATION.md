@@ -33,6 +33,7 @@ Response:
 }
 ```
 The returned user object does not contain a password or password hash. It includes the role-specific profile relation when one exists.
+Role profiles are nested on the user (`user.student.id`, `user.teacher.id`, or `user.parent.id`); the signed `token` is required for every protected request.
 
 ### Register
 **POST** `/api/auth/register`
@@ -58,6 +59,13 @@ Request:
 Headers: `Authorization: Bearer {token}`
 
 Returns only the caller's student record, a parent's linked children, a teacher's assigned students, or students in an admin's center.
+
+### Get Student Dashboard Data
+**GET** `/api/students/get-data?studentId=student-id`
+
+Headers: `Authorization: Bearer {token}`
+
+When `studentId` is omitted, returns the authenticated student's own dashboard data. A parent or teacher may request a student only when that student is in their permitted scope.
 
 ### Create Student
 **POST** `/api/students`
@@ -200,7 +208,7 @@ Request:
 ## Schedules
 
 ### Get Schedules
-**GET** `/api/schedule?teacherId=teacher-id&studentId=student-id`
+**GET** `/api/schedule?studentId=student-id`
 
 Headers: `Authorization: Bearer {token}`
 Results are scoped to the caller: student, linked children, teacher roster, or admin center. The plural `/api/schedules` path is a compatibility alias for the same persistent schedule handlers; schedule filters do not grant access.
@@ -234,7 +242,7 @@ Request:
 ## Live Classes
 
 ### Get Live Classes
-**GET** `/api/live-classes?teacherId=teacher-id&studentId=student-id`
+**GET** `/api/live-classes?studentId=student-id`
 
 Headers: `Authorization: Bearer {token}`
 Results are limited to the caller's own classes, linked children's classes, assigned students, or admin center.
@@ -260,7 +268,7 @@ Request:
 ## Study Materials
 
 ### Get Study Materials
-**GET** `/api/study-materials?teacherId=teacher-id&studentId=student-id&category=CLASS_NOTES`
+**GET** `/api/study-materials?studentId=student-id`
 
 Headers: `Authorization: Bearer {token}`
 Results are limited to materials assigned to students in the caller's scope.
@@ -355,6 +363,8 @@ Student only. Request body:
 ```
 
 Messages are limited to 2,000 characters and persisted for the authenticated student.
+The route permits up to 10 messages per student per minute. Configure `GEMINI_MODEL` (the example uses `gemini-3.5-flash-lite`); if Gemini is unavailable, the persisted reply is explicitly labeled as a fallback and the failure log omits the message and provider response.
+The response includes `data.isFallback` so clients can distinguish fallback replies programmatically.
 
 ## Compatibility Endpoints
 
@@ -436,7 +446,7 @@ The API verifies the user and role from the signed token and current database re
 
 1. Configure a random `JWT_SECRET` of at least 32 characters.
 2. Sign in to receive a JWT.
-3. Send the token in the Authorization header for protected requests.
+3. The frontend stores the token for the session and the shared API client sends it as a Bearer header. A `401` clears the session; a `403` is surfaced to the page.
 4. Use only the resources permitted for the authenticated account.
 
 ## Example Usage
