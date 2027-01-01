@@ -402,31 +402,34 @@ export default function HomePage() {
                 {/* Demo Accounts */}
                 {activeTab === "login" && (
                   <div className="mt-8 p-6 bg-gradient-to-r from-blue-50 to-purple-50 rounded-2xl border-2 border-blue-100">
-                    <p className="text-lg font-bold mb-4 text-center text-gray-800">🎮 Try Demo Accounts:</p>
+                    <p className="text-lg font-bold mb-2 text-center text-gray-800">🎮 Seeded Demo Accounts</p>
+                    <p className="text-center text-xs text-gray-600 mb-4">
+                      Use the password configured for each account in your local seed environment.
+                    </p>
                     <div className="space-y-3 text-sm">
                       <div className="flex items-center justify-between bg-white p-3 rounded-xl shadow-sm">
                         <Badge variant="outline" className="bg-red-100 text-red-700 border-red-200">
                           🔧 Admin
                         </Badge>
-                        <span className="font-mono text-gray-600 text-xs">admin@demo.com / password</span>
+                        <span className="font-mono text-gray-600 text-xs">admin@demo.com</span>
                       </div>
                       <div className="flex items-center justify-between bg-white p-3 rounded-xl shadow-sm">
                         <Badge variant="outline" className="bg-green-100 text-green-700 border-green-200">
                           👩‍🏫 Teacher
                         </Badge>
-                        <span className="font-mono text-gray-600 text-xs">teacher@demo.com / password</span>
+                        <span className="font-mono text-gray-600 text-xs">teacher@demo.com</span>
                       </div>
                       <div className="flex items-center justify-between bg-white p-3 rounded-xl shadow-sm">
                         <Badge variant="outline" className="bg-blue-100 text-blue-700 border-blue-200">
                           🎓 Student
                         </Badge>
-                        <span className="font-mono text-gray-600 text-xs">student@demo.com / password</span>
+                        <span className="font-mono text-gray-600 text-xs">student@demo.com</span>
                       </div>
                       <div className="flex items-center justify-between bg-white p-3 rounded-xl shadow-sm">
                         <Badge variant="outline" className="bg-purple-100 text-purple-700 border-purple-200">
                           👨‍👩‍👧‍👦 Parent
                         </Badge>
-                        <span className="font-mono text-gray-600 text-xs">parent@demo.com / password</span>
+                        <span className="font-mono text-gray-600 text-xs">parent@demo.com</span>
                       </div>
                     </div>
                   </div>
