@@ -234,7 +234,7 @@ if (!global._database) {
   global._database = initialDatabase
   console.log("🔄 Initialized new database instance with", initialDatabase.students.length, "students")
 } else {
-  console.log("♻️ Reusing existing database instance with", global._database.students.length, "students,", global._database.goals?.length || global._database.students.reduce((acc, s) => acc + s.goals.length, 0), "goals,", global._database.schedules.length, "schedules")
+  console.log("♻️ Reusing existing database instance with", global._database.students.length, "students,", global._database.students.reduce((acc, s) => acc + s.goals.length, 0), "goals,", global._database.schedules.length, "schedules")
 }
 
 export const database = global._database

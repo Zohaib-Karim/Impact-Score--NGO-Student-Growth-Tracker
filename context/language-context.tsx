@@ -499,10 +499,8 @@ const translations: Record<Language, any> = {
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const [language, setLanguageState] = useState<Language>("en")
-  const [mounted, setMounted] = useState(false)
 
   useEffect(() => {
-    setMounted(true)
     const saved = localStorage.getItem("language") as Language | null
     if (saved && ["en", "hi", "ta", "te", "bn"].includes(saved)) {
       setLanguageState(saved)
@@ -523,10 +521,6 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     }
 
     return value || key
-  }
-
-  if (!mounted) {
-    return <>{children}</>
   }
 
   return <LanguageContext.Provider value={{ language, setLanguage, t }}>{children}</LanguageContext.Provider>

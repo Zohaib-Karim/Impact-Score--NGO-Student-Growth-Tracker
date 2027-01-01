@@ -36,6 +36,7 @@ async function main() {
         },
       },
     },
+    include: { teacher: true },
   })
 
   const studentUser = await prisma.user.create({
@@ -55,6 +56,7 @@ async function main() {
         },
       },
     },
+    include: { student: true },
   })
 
   const parentUser = await prisma.user.create({
@@ -90,6 +92,7 @@ async function main() {
         },
       },
     },
+    include: { student: true },
   })
 
   // Create badges

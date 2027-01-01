@@ -115,9 +115,9 @@ export function sanitizeString(str: string): string {
 
 export function sanitizeObject<T extends Record<string, any>>(obj: T): T {
   const sanitized = { ...obj }
-  for (const key in sanitized) {
-    if (typeof sanitized[key] === "string") {
-      sanitized[key] = sanitizeString(sanitized[key])
+  for (const [key, value] of Object.entries(sanitized)) {
+    if (typeof value === "string") {
+      Reflect.set(sanitized, key, sanitizeString(value))
     }
   }
   return sanitized
