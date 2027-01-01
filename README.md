@@ -1,4 +1,4 @@
-# ImpactScore
+# Impact Score
 
 ImpactScore is an NGO student growth tracker built with Next.js 14 App Router, React, TypeScript, Prisma, and SQLite.
 
