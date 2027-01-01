@@ -1,49 +1,30 @@
-import { type NextRequest, NextResponse } from "next/server"
-import { database } from "@/lib/db"
+import { NextRequest, NextResponse } from "next/server"
+import { POST as awardXP } from "@/app/api/xp/award/route"
+import { z } from "zod"
+import { validateJson } from "@/lib/request-validation"
+
+const legacyXpSchema = z.object({
+  studentId: z.string().min(1).max(100),
+  xp: z.number().int().min(1).max(1000),
+  category: z.string().trim().min(1).max(50).default("general"),
+  note: z.string().trim().max(1000).optional(),
+}).strict()
 
 export async function POST(request: NextRequest) {
   try {
-    const { studentId, xp, category, note } = await request.json()
-
-    if (!studentId || !xp) {
-      return NextResponse.json({ error: "Missing required fields" }, { status: 400 })
-    }
-
-    // Find the student in the database
-    const student = database.students.find((s) => s.id === studentId)
-
-    if (!student) {
-      return NextResponse.json({ error: "Student not found" }, { status: 404 })
-    }
-
-    // Update student's XP
-    student.xp += xp
-
-    // Calculate new level (1500 XP per level)
-    const newLevel = Math.floor(student.xp / 1500) + 1
-    if (newLevel > student.level) {
-      student.level = newLevel
-    }
-
-    // Add XP transaction record
-    database.xpTransactions.push({
-      id: `xp-${Date.now()}`,
-      studentId,
-      amount: xp,
-      category: category || "general",
-      note: note || "",
-      teacherId: "2", // Default teacher ID
-      date: new Date().toISOString(),
+    const input = await validateJson(request, legacyXpSchema)
+    if (input.response) return input.response
+    const normalizedRequest = new NextRequest(request.url, {
+      method: "POST",
+      headers: request.headers,
+      body: JSON.stringify({
+        studentId: input.data.studentId,
+        amount: input.data.xp,
+        category: input.data.category,
+        note: input.data.note,
+      }),
     })
-
-    return NextResponse.json({ 
-      success: true, 
-      data: { 
-        student,
-        newLevel: student.level,
-        totalXP: student.xp,
-      } 
-    }, { status: 200 })
+    return awardXP(normalizedRequest)
   } catch (error) {
     console.error("Error updating XP:", error)
     return NextResponse.json({ error: "Failed to update XP" }, { status: 500 })

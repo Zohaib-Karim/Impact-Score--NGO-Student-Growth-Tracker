@@ -1,35 +1,61 @@
 import { type NextRequest, NextResponse } from "next/server"
+import { z } from "zod"
+import { findAccessibleStudent, getPrincipal, requireRole, studentScopeWhere } from "@/lib/api-auth"
 import { prisma } from "@/lib/prisma"
-import { verifyToken } from "@/lib/jwt"
+import { validateJson } from "@/lib/request-validation"
+
+const attendanceSchema = z.object({
+  studentId: z.string().min(1).max(100),
+  date: z.string().min(1).max(40).refine((value) => Number.isFinite(Date.parse(value))),
+  status: z.enum(["PRESENT", "ABSENT", "LATE", "EXCUSED"]),
+  notes: z.string().max(1000).optional(),
+}).strict()
 
 export async function GET(request: NextRequest) {
   try {
-    const authHeader = request.headers.get("authorization")
-    if (!authHeader?.startsWith("Bearer ")) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-
-    const token = authHeader.substring(7)
-    const payload = verifyToken(token)
-    if (!payload) {
-      return NextResponse.json({ error: "Invalid token" }, { status: 401 })
-    }
+    const auth = await getPrincipal(request)
+    if (auth.response) return auth.response
 
     const { searchParams } = new URL(request.url)
     const studentId = searchParams.get("studentId")
     const startDate = searchParams.get("startDate")
     const endDate = searchParams.get("endDate")
 
-    const where: any = {}
-    if (studentId) where.studentId = studentId
-    if (startDate || endDate) {
-      where.date = {}
-      if (startDate) where.date.gte = new Date(startDate)
-      if (endDate) where.date.lte = new Date(endDate)
+    const dateSchema = z.string().min(1).max(40).refine((value) => Number.isFinite(Date.parse(value)))
+    if ((startDate && !dateSchema.safeParse(startDate).success) || (endDate && !dateSchema.safeParse(endDate).success)) {
+      return NextResponse.json({ error: "Invalid date filter" }, { status: 400 })
     }
 
+    const where = { ...studentScopeWhere(auth.principal) }
+    if (studentId) {
+      const student = await findAccessibleStudent(auth.principal, studentId)
+      if (!student) return NextResponse.json({ error: "Student not found" }, { status: 404 })
+      where.id = student.id
+    }
+    if (startDate || endDate) {
+      where.attendanceRecords = {
+        some: {
+          date: {
+            ...(startDate ? { gte: new Date(startDate) } : {}),
+            ...(endDate ? { lte: new Date(endDate) } : {}),
+          },
+        },
+      }
+    }
+
+    const studentIds = await prisma.student.findMany({ where, select: { id: true } })
     const records = await prisma.attendance.findMany({
-      where,
+      where: {
+        studentId: { in: studentIds.map(({ id }) => id) },
+        ...(startDate || endDate
+          ? {
+              date: {
+                ...(startDate ? { gte: new Date(startDate) } : {}),
+                ...(endDate ? { lte: new Date(endDate) } : {}),
+              },
+            }
+          : {}),
+      },
       include: {
         student: { select: { user: { select: { name: true } } } },
       },
@@ -45,27 +71,15 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const authHeader = request.headers.get("authorization")
-    if (!authHeader?.startsWith("Bearer ")) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
+    const auth = await getPrincipal(request)
+    if (auth.response) return auth.response
+    const roleError = requireRole(auth.principal, "TEACHER")
+    if (roleError) return roleError
 
-    const token = authHeader.substring(7)
-    const payload = verifyToken(token)
-    if (!payload || payload.role !== "TEACHER") {
-      return NextResponse.json({ error: "Only teachers can mark attendance" }, { status: 403 })
-    }
-
-    const { studentId, date, status, notes } = await request.json()
-
-    if (!studentId || !date || !status) {
-      return NextResponse.json({ error: "Missing required fields" }, { status: 400 })
-    }
-
-    const student = await prisma.student.findUnique({
-      where: { id: studentId },
-    })
-
+    const input = await validateJson(request, attendanceSchema)
+    if (input.response) return input.response
+    const { studentId, date, status, notes } = input.data
+    const student = await findAccessibleStudent(auth.principal, studentId)
     if (!student) {
       return NextResponse.json({ error: "Student not found" }, { status: 404 })
     }
@@ -81,6 +95,9 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: true, data: attendance }, { status: 201 })
   } catch (error) {
+    if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
+      return NextResponse.json({ error: "Attendance already exists for this date" }, { status: 409 })
+    }
     console.error("Error marking attendance:", error)
     return NextResponse.json({ error: "Failed to mark attendance" }, { status: 500 })
   }

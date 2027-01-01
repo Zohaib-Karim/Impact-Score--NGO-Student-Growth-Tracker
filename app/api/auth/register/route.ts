@@ -2,26 +2,25 @@ import { type NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { generateToken } from "@/lib/jwt"
 import bcrypt from "bcryptjs"
+import { z } from "zod"
+import { validateJson } from "@/lib/request-validation"
+
+const registerSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  email: z.string().trim().email().max(254).transform((email) => email.toLowerCase()),
+  password: z.string().min(8).max(128),
+  role: z.enum(["STUDENT", "PARENT", "student", "parent"]).transform((role) => role.toUpperCase() as "STUDENT" | "PARENT"),
+  center: z.string().trim().min(1).max(100).default("Main Center"),
+}).strict()
 
 export async function POST(request: NextRequest) {
   try {
-    const { name, email, password, role, center } = await request.json()
-
-    // Validate input
-    if (!name || !email || !password || !role) {
-      return NextResponse.json({ error: "Missing required fields" }, { status: 400 })
+    const input = await validateJson(request, registerSchema)
+    if (input.response) {
+      return input.response
     }
+    const { name, email, password, role, center } = input.data
 
-    // Normalize role to uppercase
-    const normalizedRole = role.toUpperCase()
-
-    // Validate role
-    const validRoles = ["ADMIN", "TEACHER", "STUDENT", "PARENT"]
-    if (!validRoles.includes(normalizedRole)) {
-      return NextResponse.json({ error: "Invalid role" }, { status: 400 })
-    }
-
-    // Check if user exists
     const existingUser = await prisma.user.findUnique({
       where: { email },
     })
@@ -30,21 +29,34 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "User already exists" }, { status: 400 })
     }
 
-    // Hash password
+    const teacher = role === "STUDENT"
+      ? await prisma.teacher.findFirst({ where: { center }, orderBy: { createdAt: "asc" }, select: { id: true } })
+      : null
+    if (role === "STUDENT" && !teacher) {
+      return NextResponse.json({ error: "Student registration is unavailable for this center" }, { status: 409 })
+    }
+
     const hashedPassword = await bcrypt.hash(password, 10)
 
-    // Create new user
-    const newUser = await prisma.user.create({
-      data: {
-        name,
-        email,
-        password: hashedPassword,
-        role: normalizedRole,
-        center: center || "Main Center",
-      },
+    const newUser = await prisma.$transaction(async (transaction) => {
+      return transaction.user.create({
+        data: {
+          name,
+          email,
+          password: hashedPassword,
+          role,
+          center,
+          ...(role === "STUDENT" && teacher
+            ? { student: { create: { teacherId: teacher.id, center } } }
+            : { parent: { create: { center } } }),
+        },
+        include: {
+          student: { select: { id: true } },
+          parent: { select: { id: true } },
+        },
+      })
     })
 
-    // Generate token
     const token = generateToken({
       userId: newUser.id,
       email: newUser.email,
@@ -58,6 +70,9 @@ export async function POST(request: NextRequest) {
       { status: 201 }
     )
   } catch (error) {
+    if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
+      return NextResponse.json({ error: "User already exists" }, { status: 409 })
+    }
     console.error("Registration error:", error)
     return NextResponse.json({ error: "Registration failed" }, { status: 500 })
   }

@@ -1,28 +1,38 @@
 import { type NextRequest, NextResponse } from "next/server"
+import { z } from "zod"
+import { findAccessibleStudent, getPrincipal, requireRole, studentScopeWhere } from "@/lib/api-auth"
 import { prisma } from "@/lib/prisma"
-import { verifyToken } from "@/lib/jwt"
+import { validateJson } from "@/lib/request-validation"
+
+const awardBadgeSchema = z.object({
+  studentId: z.string().min(1).max(100),
+  name: z.string().trim().min(1).max(100),
+  description: z.string().trim().max(1000).optional(),
+  icon: z.string().max(32).optional(),
+}).strict()
 
 export async function GET(request: NextRequest) {
   try {
-    const authHeader = request.headers.get("authorization")
-    if (!authHeader?.startsWith("Bearer ")) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-
-    const token = authHeader.substring(7)
-    const payload = verifyToken(token)
-    if (!payload) {
-      return NextResponse.json({ error: "Invalid token" }, { status: 401 })
-    }
+    const auth = await getPrincipal(request)
+    if (auth.response) return auth.response
 
     const { searchParams } = new URL(request.url)
     const studentId = searchParams.get("studentId")
-
-    const where: any = {}
-    if (studentId) where.studentId = studentId
+    if (studentId && !z.string().min(1).max(100).safeParse(studentId).success) {
+      return NextResponse.json({ error: "Invalid student ID" }, { status: 400 })
+    }
+    const accessibleStudents = await prisma.student.findMany({
+      where: studentScopeWhere(auth.principal),
+      select: { id: true },
+    })
+    const studentIds = accessibleStudents.map(({ id }) => id)
+    if (studentId) {
+      const student = await findAccessibleStudent(auth.principal, studentId)
+      if (!student) return NextResponse.json({ error: "Student not found" }, { status: 404 })
+    }
 
     const badges = await prisma.badge.findMany({
-      where,
+      where: { studentId: studentId ? { equals: studentId } : { in: studentIds } },
       orderBy: { earnedDate: "desc" },
     })
 
@@ -35,29 +45,22 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const authHeader = request.headers.get("authorization")
-    if (!authHeader?.startsWith("Bearer ")) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
+    const auth = await getPrincipal(request)
+    if (auth.response) return auth.response
+    const roleError = requireRole(auth.principal, "TEACHER")
+    if (roleError) return roleError
 
-    const token = authHeader.substring(7)
-    const payload = verifyToken(token)
-    if (!payload || payload.role !== "TEACHER") {
-      return NextResponse.json({ error: "Only teachers can award badges" }, { status: 403 })
-    }
-
-    const { studentId, name, description, icon } = await request.json()
-
-    if (!studentId || !name) {
-      return NextResponse.json({ error: "Missing required fields" }, { status: 400 })
-    }
-
-    const student = await prisma.student.findUnique({
-      where: { id: studentId },
-    })
-
+    const input = await validateJson(request, awardBadgeSchema)
+    if (input.response) return input.response
+    const { studentId, name, description, icon } = input.data
+    const student = await findAccessibleStudent(auth.principal, studentId)
     if (!student) {
       return NextResponse.json({ error: "Student not found" }, { status: 404 })
+    }
+
+    const existingBadge = await prisma.badge.findFirst({ where: { studentId, name } })
+    if (existingBadge) {
+      return NextResponse.json({ error: "Badge already awarded" }, { status: 409 })
     }
 
     const badge = await prisma.badge.create({

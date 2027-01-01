@@ -1,8 +1,16 @@
 import { type NextRequest, NextResponse } from "next/server"
-import { database } from "@/lib/db"
+import { z } from "zod"
+import { getPrincipal, requireRole } from "@/lib/api-auth"
+import { prisma } from "@/lib/prisma"
 import { GoogleGenerativeAI } from "@google/generative-ai"
+import { validateJson } from "@/lib/request-validation"
 
 const genAI = new GoogleGenerativeAI(process.env.GOOGLE_GENERATIVE_AI_API_KEY || "")
+const chatRequestSchema = z.object({
+  studentId: z.string().min(1).max(100).optional(),
+  message: z.string().trim().min(1).max(2000),
+  language: z.enum(["en", "hi", "ta", "te", "bn"]).default("en"),
+}).strict()
 
 function getFallbackResponse(message: string, language: string): string {
   const lowerMessage = message.toLowerCase()
@@ -52,11 +60,18 @@ function getFallbackResponse(message: string, language: string): string {
 
 export async function POST(request: NextRequest) {
   try {
-    const { studentId, message, language = "en" } = await request.json()
-
-    if (!studentId || !message) {
-      return NextResponse.json({ error: "Missing required fields" }, { status: 400 })
+    const auth = await getPrincipal(request)
+    if (auth.response) return auth.response
+    const roleError = requireRole(auth.principal, "STUDENT")
+    if (roleError) return roleError
+    if (!auth.principal.studentId) {
+      return NextResponse.json({ error: "Student profile not found" }, { status: 403 })
     }
+
+    const input = await validateJson(request, chatRequestSchema)
+    if (input.response) return input.response
+    const { message, language } = input.data
+    const studentId = auth.principal.studentId
 
     let text = ""
 
@@ -86,28 +101,26 @@ export async function POST(request: NextRequest) {
       text = getFallbackResponse(message, language)
     }
 
-    // Store message history
-    const userMessage = {
-      id: `msg${Date.now()}`,
-      studentId,
-      role: "user" as const,
-      content: message,
-      timestamp: new Date().toISOString(),
-    }
-
-    const assistantMessage = {
-      id: `msg${Date.now() + 1}`,
-      studentId,
-      role: "assistant" as const,
-      content: text,
-      timestamp: new Date().toISOString(),
-    }
-
-    database.chatMessages.push(userMessage)
-    database.chatMessages.push(assistantMessage)
+    const [userMessage, assistantMessage] = await prisma.$transaction([
+      prisma.chatMessage.create({
+        data: { studentId, role: "USER", content: message },
+      }),
+      prisma.chatMessage.create({
+        data: { studentId, role: "ASSISTANT", content: text },
+      }),
+    ])
+    const serializedUserMessage = { ...userMessage, role: "user" }
+    const serializedAssistantMessage = { ...assistantMessage, role: "assistant" }
 
     return NextResponse.json(
-      { success: true, data: { userMessage, assistantMessage, aiResponse: text } },
+      {
+        success: true,
+        data: {
+          userMessage: serializedUserMessage,
+          assistantMessage: serializedAssistantMessage,
+          aiResponse: text,
+        },
+      },
       { status: 200 },
     )
   } catch (error) {
@@ -118,17 +131,27 @@ export async function POST(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url)
-    const studentId = searchParams.get("studentId")
-
-    if (!studentId) {
-      return NextResponse.json({ error: "Student ID required" }, { status: 400 })
+    const auth = await getPrincipal(request)
+    if (auth.response) return auth.response
+    const roleError = requireRole(auth.principal, "STUDENT")
+    if (roleError) return roleError
+    if (!auth.principal.studentId) {
+      return NextResponse.json({ error: "Student profile not found" }, { status: 403 })
     }
 
-    const messages = database.chatMessages.filter((m) => m.studentId === studentId).slice(-20)
+    const messages = await prisma.chatMessage.findMany({
+      where: { studentId: auth.principal.studentId },
+      orderBy: { timestamp: "desc" },
+      take: 20,
+    })
+    const serializedMessages = messages.reverse().map((message) => ({
+      ...message,
+      role: message.role.toLowerCase(),
+    }))
 
-    return NextResponse.json({ success: true, data: messages }, { status: 200 })
+    return NextResponse.json({ success: true, data: serializedMessages })
   } catch (error) {
+    console.error("AI chat history error:", error)
     return NextResponse.json({ error: "Failed to fetch messages" }, { status: 500 })
   }
 }

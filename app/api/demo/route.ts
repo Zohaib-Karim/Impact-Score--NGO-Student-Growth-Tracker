@@ -1,21 +1,41 @@
 import { NextResponse } from "next/server"
+import { type NextRequest } from "next/server"
+import { z } from "zod"
+import { getPrincipal, requireRole } from "@/lib/api-auth"
+import { validateJson } from "@/lib/request-validation"
 
-// Simple demo API endpoint
-export async function GET() {
+const demoPayloadSchema = z.record(z.union([
+  z.string().max(1000),
+  z.number().finite(),
+  z.boolean(),
+  z.null(),
+])).refine((data) => Object.keys(data).length <= 30, "Too many fields")
+
+export async function GET(request: NextRequest) {
+  const auth = await getPrincipal(request)
+  if (auth.response) return auth.response
+  const roleError = requireRole(auth.principal, "ADMIN")
+  if (roleError) return roleError
+
   return NextResponse.json({
     message: "ImpactScore API is running",
     timestamp: new Date().toISOString(),
   })
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
-    const data = await request.json()
+    const auth = await getPrincipal(request)
+    if (auth.response) return auth.response
+    const roleError = requireRole(auth.principal, "ADMIN")
+    if (roleError) return roleError
 
-    // Echo back the data for demo purposes
+    const input = await validateJson(request, demoPayloadSchema)
+    if (input.response) return input.response
+
     return NextResponse.json({
       success: true,
-      data,
+      data: input.data,
       timestamp: new Date().toISOString(),
     })
   } catch (error) {

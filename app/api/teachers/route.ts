@@ -1,28 +1,27 @@
 import { type NextRequest, NextResponse } from "next/server"
+import bcrypt from "bcryptjs"
+import { z } from "zod"
+import { getPrincipal, requireRole } from "@/lib/api-auth"
 import { prisma } from "@/lib/prisma"
-import { verifyToken } from "@/lib/jwt"
+import { validateJson } from "@/lib/request-validation"
+
+const createTeacherSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  email: z.string().trim().email().max(254).transform((email) => email.toLowerCase()),
+  password: z.string().min(8).max(128),
+  subject: z.string().trim().max(100).optional(),
+  center: z.string().trim().min(1).max(100).optional(),
+}).strict()
 
 export async function GET(request: NextRequest) {
   try {
-    const authHeader = request.headers.get("authorization")
-    if (!authHeader?.startsWith("Bearer ")) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-
-    const token = authHeader.substring(7)
-    const payload = verifyToken(token)
-    if (!payload) {
-      return NextResponse.json({ error: "Invalid token" }, { status: 401 })
-    }
-
-    const { searchParams } = new URL(request.url)
-    const center = searchParams.get("center")
-
-    const where: any = {}
-    if (center) where.center = center
+    const auth = await getPrincipal(request)
+    if (auth.response) return auth.response
+    const roleError = requireRole(auth.principal, "ADMIN")
+    if (roleError) return roleError
 
     const teachers = await prisma.teacher.findMany({
-      where,
+      where: { center: auth.principal.center },
       include: {
         user: { select: { name: true, email: true } },
         students: true,
@@ -40,43 +39,27 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const authHeader = request.headers.get("authorization")
-    if (!authHeader?.startsWith("Bearer ")) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const auth = await getPrincipal(request)
+    if (auth.response) return auth.response
+    const roleError = requireRole(auth.principal, "ADMIN")
+    if (roleError) return roleError
+
+    const input = await validateJson(request, createTeacherSchema)
+    if (input.response) return input.response
+    const { name, email, password, subject } = input.data
+    const center = input.data.center ?? auth.principal.center
+    if (center !== auth.principal.center) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 })
     }
 
-    const token = authHeader.substring(7)
-    const payload = verifyToken(token)
-    if (!payload || payload.role !== "ADMIN") {
-      return NextResponse.json({ error: "Only admins can create teachers" }, { status: 403 })
-    }
-
-    const { name, email, password, subject, center } = await request.json()
-
-    if (!name || !email || !password) {
-      return NextResponse.json({ error: "Missing required fields" }, { status: 400 })
-    }
-
-    // Create user first
-    const bcrypt = require("bcryptjs")
     const hashedPassword = await bcrypt.hash(password, 10)
-
-    const user = await prisma.user.create({
-      data: {
-        name,
-        email,
-        password: hashedPassword,
-        role: "TEACHER",
-        center: center || "Main Center",
-      },
-    })
-
-    // Create teacher
     const teacher = await prisma.teacher.create({
       data: {
-        userId: user.id,
         subject: subject || "",
-        center: center || "Main Center",
+        center,
+        user: {
+          create: { name, email, password: hashedPassword, role: "TEACHER", center },
+        },
       },
       include: {
         user: { select: { name: true, email: true } },
@@ -85,6 +68,9 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: true, data: teacher }, { status: 201 })
   } catch (error) {
+    if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
+      return NextResponse.json({ error: "User already exists" }, { status: 409 })
+    }
     console.error("Error creating teacher:", error)
     return NextResponse.json({ error: "Failed to create teacher" }, { status: 500 })
   }

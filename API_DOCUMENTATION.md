@@ -1,7 +1,9 @@
 # ImpactScore Backend API Documentation
 
 ## Overview
-Complete REST API for the ImpactScore gamified learning platform. All endpoints require JWT authentication via Bearer token in the Authorization header.
+REST API for the ImpactScore learning platform. All API routes require a valid JWT in the `Authorization: Bearer {token}` header except `POST /api/auth/login` and `POST /api/auth/register`. Role and ownership checks use the authenticated account; request IDs are never treated as proof of access.
+
+Set `JWT_SECRET` to a random value of at least 32 characters before starting the app. Requests fail if it is missing or too short.
 
 ## Authentication
 
@@ -30,9 +32,12 @@ Response:
   "token": "jwt-token-here"
 }
 ```
+The returned user object does not contain a password or password hash. It includes the role-specific profile relation when one exists.
 
 ### Register
 **POST** `/api/auth/register`
+
+Only `STUDENT` and `PARENT` are allowed for public registration. Student accounts are linked to an existing teacher at the selected center; registration returns `409` if none exists. Parent accounts are created with a parent profile. Staff accounts are created by an admin through the protected teacher/parent endpoints; the initial admin must be provisioned through a trusted seed or operator process.
 
 Request:
 ```json
@@ -47,10 +52,12 @@ Request:
 
 ## Students
 
-### Get All Students
-**GET** `/api/students?teacherId=teacher-id&center=Main Center`
+### Get Accessible Students
+**GET** `/api/students`
 
 Headers: `Authorization: Bearer {token}`
+
+Returns only the caller's student record, a parent's linked children, a teacher's assigned students, or students in an admin's center.
 
 ### Create Student
 **POST** `/api/students`
@@ -64,21 +71,25 @@ Request:
   "email": "student@example.com",
   "password": "password123",
   "teacherId": "teacher-id",
+  "parentId": "parent-id",
   "center": "Main Center"
 }
 ```
+`parentId` is optional and can only reference a parent in the same center. Teachers create students only for their own roster. Admins may create students only within their own center. A teacher ID supplied by a teacher is ignored.
 
 ## Teachers
 
-### Get All Teachers
-**GET** `/api/teachers?center=Main Center`
+### Get Teachers
+**GET** `/api/teachers`
 
 Headers: `Authorization: Bearer {token}`
+Admin only; results are restricted to the admin's center.
 
 ### Create Teacher
 **POST** `/api/teachers`
 
 Headers: `Authorization: Bearer {token}`
+Admin only; new staff records are restricted to the admin's center.
 
 Request:
 ```json
@@ -91,6 +102,22 @@ Request:
 }
 ```
 
+## Parents
+
+### Get Parents
+**GET** `/api/parents`
+
+Headers: `Authorization: Bearer {token}`
+
+Admin only; results are limited to the admin's center and do not include password hashes.
+
+### Create Parent
+**POST** `/api/parents`
+
+Headers: `Authorization: Bearer {token}`
+
+Admin only. The parent's center must match the authenticated admin's center.
+
 ## Goals
 
 ### Get Goals
@@ -98,10 +125,13 @@ Request:
 
 Headers: `Authorization: Bearer {token}`
 
+Students can view their own goals; parents can view linked children's goals; teachers can view assigned students' goals; admins are limited to their center. A supplied student ID is checked against that scope.
+
 ### Create Goal
 **POST** `/api/goals`
 
 Headers: `Authorization: Bearer {token}`
+Students can create goals for themselves. Teachers can create goals for assigned students; admins can create goals only within their center. Parents have read-only access.
 
 Request:
 ```json
@@ -117,6 +147,7 @@ Request:
 **PUT** `/api/goals`
 
 Headers: `Authorization: Bearer {token}`
+Updates are limited to goals belonging to a student in the caller's permitted scope.
 
 Request:
 ```json
@@ -148,11 +179,13 @@ Request:
 **GET** `/api/badges?studentId=student-id`
 
 Headers: `Authorization: Bearer {token}`
+Results are restricted to students in the caller's permitted scope.
 
 ### Award Badge
 **POST** `/api/badges`
 
 Headers: `Authorization: Bearer {token}`
+Teachers may award badges only to their assigned students.
 
 Request:
 ```json
@@ -170,11 +203,20 @@ Request:
 **GET** `/api/schedule?teacherId=teacher-id&studentId=student-id`
 
 Headers: `Authorization: Bearer {token}`
+Results are scoped to the caller: student, linked children, teacher roster, or admin center. The plural `/api/schedules` path is a compatibility alias for the same persistent schedule handlers; schedule filters do not grant access.
 
 ### Create Schedule
 **POST** `/api/schedule`
 
 Headers: `Authorization: Bearer {token}`
+Teachers can create schedules only for their own assigned students. The teacher ID and center come from the authenticated account.
+
+### Delete Schedule
+**DELETE** `/api/schedules?scheduleId=schedule-id`
+
+Headers: `Authorization: Bearer {token}`
+
+Teachers can delete only schedules they own.
 
 Request:
 ```json
@@ -195,11 +237,13 @@ Request:
 **GET** `/api/live-classes?teacherId=teacher-id&studentId=student-id`
 
 Headers: `Authorization: Bearer {token}`
+Results are limited to the caller's own classes, linked children's classes, assigned students, or admin center.
 
 ### Create Live Class
 **POST** `/api/live-classes`
 
 Headers: `Authorization: Bearer {token}`
+Teacher profile and center are taken from the token. Assigned student IDs must belong to the teacher.
 
 Request:
 ```json
@@ -219,11 +263,13 @@ Request:
 **GET** `/api/study-materials?teacherId=teacher-id&studentId=student-id&category=CLASS_NOTES`
 
 Headers: `Authorization: Bearer {token}`
+Results are limited to materials assigned to students in the caller's scope.
 
 ### Upload Study Material
 **POST** `/api/study-materials`
 
 Headers: `Authorization: Bearer {token}`
+Only teachers can upload materials; the authenticated teacher and center are used. Student IDs must belong to that teacher.
 
 Request:
 ```json
@@ -245,11 +291,13 @@ Request:
 **GET** `/api/attendance?studentId=student-id&startDate=2024-01-01&endDate=2024-12-31`
 
 Headers: `Authorization: Bearer {token}`
+Results include only students in the caller's scope.
 
 ### Mark Attendance
 **POST** `/api/attendance`
 
 Headers: `Authorization: Bearer {token}`
+Only teachers can mark attendance for their assigned students.
 
 Request:
 ```json
@@ -263,10 +311,18 @@ Request:
 
 ## Analytics
 
+### Center Analytics
+**GET** `/api/analytics`
+
+Headers: `Authorization: Bearer {token}`
+
+Admin only; aggregates are limited to the admin's center.
+
 ### Get Student Analytics
 **GET** `/api/analytics/students?studentId=student-id`
 
 Headers: `Authorization: Bearer {token}`
+The requested student must be the caller, a linked child, an assigned student, or within the admin's center.
 
 Response includes:
 - Student info
@@ -275,32 +331,65 @@ Response includes:
 - Attendance percentage
 - XP breakdown by category
 
-## Error Responses
+## AI Study Buddy
 
-All errors follow this format:
+### Read chat history
+**GET** `/api/ai-chat`
+
+Headers: `Authorization: Bearer {token}`
+
+Student only. The student ID comes from the authenticated account.
+
+### Send a message
+**POST** `/api/ai-chat`
+
+Headers: `Authorization: Bearer {token}`
+
+Student only. Request body:
 
 ```json
 {
-  "success": false,
-  "error": "Error message",
-  "code": "ERROR_CODE"
+  "message": "Explain photosynthesis",
+  "language": "en"
 }
 ```
 
-Common error codes:
-- `VALIDATION_ERROR` (400)
-- `AUTHENTICATION_ERROR` (401)
-- `AUTHORIZATION_ERROR` (403)
-- `NOT_FOUND` (404)
-- `CONFLICT` (409)
-- `INTERNAL_SERVER_ERROR` (500)
+Messages are limited to 2,000 characters and persisted for the authenticated student.
+
+## Compatibility Endpoints
+
+The following older paths share the same authenticated, persistent handlers as the canonical routes:
+
+- `POST /api/students/add-goal` → `POST /api/goals`
+- `POST /api/students/add-badge` and `POST /api/badges/award` → `POST /api/badges`
+- `POST /api/students/update-xp` → `POST /api/xp/award`
+- `GET|POST /api/schedules` and `DELETE /api/schedules` → the shared schedule handlers used by `/api/schedule`
+
+`/api/demo` is not part of the public API.
+
+## Error Responses
+
+Authentication and authorization errors return an `error` message with HTTP status `401` or `403`. Validation errors return `400` and may include field paths:
+
+```json
+{
+  "error": "Invalid request",
+  "issues": [
+    { "path": ["field"], "message": "Required" }
+  ]
+}
+```
+
+Other errors return `{ "error": "Error message" }` with an appropriate HTTP status.
 
 ## Authentication Roles
 
-- **ADMIN**: Full access to all endpoints
-- **TEACHER**: Can manage students, create schedules, award XP/badges
-- **STUDENT**: Can view own data, goals, schedules
-- **PARENT**: Can view child's progress
+- **ADMIN**: Management endpoints and student data in the admin's own center
+- **TEACHER**: Assigned students and teacher-owned resources only
+- **STUDENT**: Own student record and resources only
+- **PARENT**: Linked children's data only; read-only access
+
+The API verifies the user and role from the signed token and current database record. Role values, teacher IDs, and student IDs supplied by the client do not grant access. Public registration cannot create staff accounts.
 
 ## Database Models
 
@@ -345,10 +434,10 @@ Common error codes:
 
 ## Getting Started
 
-1. **Login** to get JWT token
-2. **Use token** in Authorization header for all requests
-3. **Create resources** based on your role
-4. **Track progress** using analytics endpoints
+1. Configure a random `JWT_SECRET` of at least 32 characters.
+2. Sign in to receive a JWT.
+3. Send the token in the Authorization header for protected requests.
+4. Use only the resources permitted for the authenticated account.
 
 ## Example Usage
 
@@ -356,7 +445,7 @@ Common error codes:
 # Login
 curl -X POST http://localhost:3000/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"email":"student@demo.com","password":"password"}'
+  -d "{\"email\":\"$LOGIN_EMAIL\",\"password\":\"$LOGIN_PASSWORD\",\"role\":\"STUDENT\"}"
 
 # Get students (with token)
 curl -X GET http://localhost:3000/api/students \

@@ -1,31 +1,37 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { verifyToken } from "@/lib/jwt"
+import { findAccessibleStudent, getPrincipal } from "@/lib/api-auth"
+import { z } from "zod"
 
 export const dynamic = "force-dynamic"
 
+const querySchema = z.object({
+  studentId: z.string().min(1).max(100).optional(),
+})
+
 export async function GET(request: NextRequest) {
   try {
-    const authHeader = request.headers.get("authorization")
-    if (!authHeader?.startsWith("Bearer ")) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-
-    const token = authHeader.substring(7)
-    const payload = verifyToken(token)
-    if (!payload) {
-      return NextResponse.json({ error: "Invalid token" }, { status: 401 })
-    }
+    const auth = await getPrincipal(request)
+    if (auth.response) return auth.response
 
     const { searchParams } = new URL(request.url)
-    const studentId = searchParams.get("studentId")
+    const parsedQuery = querySchema.safeParse({ studentId: searchParams.get("studentId") ?? undefined })
+    if (!parsedQuery.success) {
+      return NextResponse.json({ error: "Invalid student ID" }, { status: 400 })
+    }
+    const studentId = parsedQuery.data.studentId ?? auth.principal.studentId
 
     if (!studentId) {
       return NextResponse.json({ error: "Student ID is required" }, { status: 400 })
     }
 
-    const student = await prisma.student.findUnique({
-      where: { id: studentId },
+    const student = await findAccessibleStudent(auth.principal, studentId)
+    if (!student) {
+      return NextResponse.json({ error: "Student not found" }, { status: 404 })
+    }
+
+    const studentWithDetails = await prisma.student.findUnique({
+      where: { id: student.id },
       include: {
         user: { select: { name: true, email: true } },
         badges: true,
@@ -35,43 +41,43 @@ export async function GET(request: NextRequest) {
       },
     })
 
-    if (!student) {
+    if (!studentWithDetails) {
       return NextResponse.json({ error: "Student not found" }, { status: 404 })
     }
 
     // Calculate statistics
-    const totalXP = student.xp
-    const level = student.level
-    const badgeCount = student.badges.length
-    const goalCount = student.goals.length
-    const completedGoals = student.goals.filter((g) => g.status === "COMPLETED").length
-    const attendanceCount = student.attendanceRecords.length
-    const presentCount = student.attendanceRecords.filter((a) => a.status === "PRESENT").length
+    const totalXP = studentWithDetails.xp
+    const level = studentWithDetails.level
+    const badgeCount = studentWithDetails.badges.length
+    const goalCount = studentWithDetails.goals.length
+    const completedGoals = studentWithDetails.goals.filter((g) => g.status === "COMPLETED").length
+    const attendanceCount = studentWithDetails.attendanceRecords.length
+    const presentCount = studentWithDetails.attendanceRecords.filter((a) => a.status === "PRESENT").length
     const attendancePercentage = attendanceCount > 0 ? (presentCount / attendanceCount) * 100 : 0
 
     // XP breakdown by category
     const xpByCategory: Record<string, number> = {}
-    student.xpTransactions.forEach((tx) => {
+    studentWithDetails.xpTransactions.forEach((tx) => {
       xpByCategory[tx.category] = (xpByCategory[tx.category] || 0) + tx.amount
     })
 
     const analytics = {
       student: {
-        id: student.id,
-        name: student.user.name,
-        email: student.user.email,
+        id: studentWithDetails.id,
+        name: studentWithDetails.user.name,
+        email: studentWithDetails.user.email,
         level,
         totalXP,
       },
       badges: {
         total: badgeCount,
-        list: student.badges,
+        list: studentWithDetails.badges,
       },
       goals: {
         total: goalCount,
         completed: completedGoals,
         pending: goalCount - completedGoals,
-        list: student.goals,
+        list: studentWithDetails.goals,
       },
       attendance: {
         total: attendanceCount,
@@ -81,7 +87,7 @@ export async function GET(request: NextRequest) {
       xp: {
         total: totalXP,
         byCategory: xpByCategory,
-        transactions: student.xpTransactions,
+        transactions: studentWithDetails.xpTransactions,
       },
     }
 

@@ -1,65 +1,29 @@
 import { type NextRequest, NextResponse } from "next/server"
-import { prisma } from "@/lib/prisma"
-import { verifyToken } from "@/lib/jwt"
+import { z } from "zod"
+import { getPrincipal, requireRole } from "@/lib/api-auth"
+import { validateJson } from "@/lib/request-validation"
+import { awardStudentXp } from "@/lib/xp-service"
 
-const XP_LEVEL_THRESHOLD = 1500
+const awardXpSchema = z.object({
+  studentId: z.string().min(1).max(100),
+  amount: z.number().int().min(1).max(1000),
+  category: z.string().trim().min(1).max(50),
+  note: z.string().trim().max(1000).optional(),
+}).strict()
 
 export async function POST(request: NextRequest) {
   try {
-    const authHeader = request.headers.get("authorization")
-    if (!authHeader?.startsWith("Bearer ")) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
+    const auth = await getPrincipal(request)
+    if (auth.response) return auth.response
+    const roleError = requireRole(auth.principal, "TEACHER")
+    if (roleError) return roleError
 
-    const token = authHeader.substring(7)
-    const payload = verifyToken(token)
-    if (!payload || payload.role !== "TEACHER") {
-      return NextResponse.json({ error: "Only teachers can award XP" }, { status: 403 })
-    }
+    const input = await validateJson(request, awardXpSchema)
+    if (input.response) return input.response
+    const result = await awardStudentXp(auth.principal, input.data)
+    if (!result) return NextResponse.json({ error: "Student not found" }, { status: 404 })
 
-    const { studentId, amount, category, note } = await request.json()
-
-    if (!studentId || !amount || !category) {
-      return NextResponse.json({ error: "Missing required fields" }, { status: 400 })
-    }
-
-    // Find student
-    const student = await prisma.student.findUnique({
-      where: { id: studentId },
-    })
-
-    if (!student) {
-      return NextResponse.json({ error: "Student not found" }, { status: 404 })
-    }
-
-    // Award XP
-    const newXP = student.xp + amount
-    const newLevel = Math.floor(newXP / XP_LEVEL_THRESHOLD) + 1
-
-    // Update student
-    const updatedStudent = await prisma.student.update({
-      where: { id: studentId },
-      data: {
-        xp: newXP,
-        level: newLevel,
-      },
-    })
-
-    // Record transaction
-    const transaction = await prisma.xPTransaction.create({
-      data: {
-        studentId,
-        teacherId: payload.userId,
-        amount,
-        category,
-        note,
-      },
-    })
-
-    return NextResponse.json(
-      { success: true, data: { student: updatedStudent, transaction } },
-      { status: 200 }
-    )
+    return NextResponse.json({ success: true, data: result })
   } catch (error) {
     console.error("Error awarding XP:", error)
     return NextResponse.json({ error: "Failed to award XP" }, { status: 500 })
