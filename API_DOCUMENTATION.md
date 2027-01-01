@@ -366,6 +366,19 @@ Messages are limited to 2,000 characters and persisted for the authenticated stu
 The route permits up to 10 messages per student per minute. Configure `GEMINI_MODEL` (the example uses `gemini-3.5-flash-lite`); if Gemini is unavailable, the persisted reply is explicitly labeled as a fallback and the failure log omits the message and provider response.
 The response includes `data.isFallback` so clients can distinguish fallback replies programmatically.
 
+## Environment and verification
+
+Required server configuration:
+
+```env
+DATABASE_URL="file:./dev.db"
+JWT_SECRET="<at-least-32-random-characters>"
+```
+
+The seed script additionally requires `SEED_ADMIN_PASSWORD`, `SEED_TEACHER_PASSWORD`, `SEED_STUDENT_PASSWORD`, `SEED_PARENT_PASSWORD`, and `SEED_STUDENT2_PASSWORD`, each at least 12 characters.
+
+Use `npx tsc --noEmit`, `npm run build`, and `npm run test:api` for local verification. The API test suite requires a running server and a disposable seeded SQLite database.
+
 ## Compatibility Endpoints
 
 The following older paths share the same authenticated, persistent handlers as the canonical routes:

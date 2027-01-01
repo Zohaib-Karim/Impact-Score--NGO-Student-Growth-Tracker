@@ -1,131 +1,121 @@
 # ImpactScore
 
-### NGO Student Growth Tracker
-
-ImpactScore helps education teams support each learner with a clearer view of progress. Teachers can track attendance, award XP and badges, set goals, and share schedules and learning materials. Students and parents get dashboards tailored to their role.
+ImpactScore is an NGO student growth tracker built with Next.js 14 App Router, React, TypeScript, Prisma, and SQLite.
 
 [![Next.js](https://img.shields.io/badge/Next.js-14-black?logo=next.js)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Prisma](https://img.shields.io/badge/Prisma-6-2D3748?logo=prisma&logoColor=white)](https://www.prisma.io/)
-[![License](https://img.shields.io/badge/license-MIT-2E7D32.svg)](LICENSE)
 
-**Repository:** [Zohaib-Karim/Impact-Score--NGO-Student-Growth-Tracker](https://github.com/Zohaib-Karim/Impact-Score--NGO-Student-Growth-Tracker)
+## Features
 
-## What it includes
+- Role-scoped dashboards for `ADMIN`, `TEACHER`, `STUDENT`, and `PARENT`
+- Student XP, levels, badges, goals, attendance, schedules, and study materials
+- JWT authentication with Bearer tokens
+- Prisma/SQLite persistence
+- Public registration limited to students and parents
+- Gemini-powered AI Study Buddy with fallback replies and rate limiting
+- Loading, empty, and error states in role dashboards
 
-- **Role based dashboards** for admins, teachers, students, and parents
-- **Student growth tracking** with XP, levels, goals, badges, behavior, and attendance
-- **Class management** for schedules, live classes, and study materials
-- **Multilingual interface** with English, Hindi, Tamil, Telugu, and Bengali
-- **AI Study Buddy** for student learning support
-- **SQLite and Prisma** for local data storage and schema management
-
-## Screens and roles
-
-| Role | Main activities |
-| --- | --- |
-| Admin | Oversee the learning center and its users |
-| Teacher | Manage students, award XP and badges, set goals, and organize classes |
-| Student | See progress, goals, schedule, and shared resources |
-| Parent | Follow a learner's progress and performance |
-
-## Run locally
-
-### Requirements
+## Requirements
 
 - Node.js 18 or newer
 - npm
+- A strong `JWT_SECRET`
 
-### 1. Clone and install
-
-```bash
-git clone https://github.com/Zohaib-Karim/Impact-Score--NGO-Student-Growth-Tracker.git
-cd Impact-Score--NGO-Student-Growth-Tracker
-npm install
-```
-
-### 2. Configure environment
-
-Create `.env.local` from the example file:
+## Local setup
 
 ```bash
+npm ci
 cp .env.example .env.local
 ```
 
-On Windows PowerShell, use `Copy-Item .env.example .env.local`.
+On Windows PowerShell:
 
-The example config uses a local SQLite database. Set a private, strong `JWT_SECRET` before running the app. Add `GOOGLE_GENERATIVE_AI_API_KEY` to enable the AI Study Buddy. Keep real credentials in `.env.local`; it is excluded from Git.
+```powershell
+Copy-Item .env.example .env.local
+```
 
-### 3. Prepare the database
+Update `.env.local` with real values. `.env.local` and database files must not be committed.
+
+```env
+DATABASE_URL="file:./dev.db"
+JWT_SECRET="replace-with-a-random-secret-of-at-least-32-characters"
+NEXT_PUBLIC_API_URL="http://localhost:3000"
+GOOGLE_GENERATIVE_AI_API_KEY="optional-google-ai-key"
+GEMINI_MODEL="gemini-3.5-flash-lite"
+
+SEED_ADMIN_PASSWORD="distinct-admin-password-12-plus"
+SEED_TEACHER_PASSWORD="distinct-teacher-password-12-plus"
+SEED_STUDENT_PASSWORD="distinct-student-password-12-plus"
+SEED_PARENT_PASSWORD="distinct-parent-password-12-plus"
+SEED_STUDENT2_PASSWORD="distinct-second-student-password-12-plus"
+```
+
+Prepare the database:
 
 ```bash
 npx prisma generate
-npx prisma migrate dev
-```
-
-To load sample users and learning data, run:
-
-```bash
+npx prisma db push
 npx prisma db seed
-```
-
-### 4. Start the app
-
-```bash
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+Open `http://localhost:3000`.
 
-## Demo accounts
+## Demo and staff accounts
 
-These accounts are available after running the seed script. Each uses the password `password`.
+The seed script creates:
 
-| Role | Email |
-| --- | --- |
-| Admin | `admin@demo.com` |
-| Teacher | `teacher@demo.com` |
-| Student | `student@demo.com` |
-| Parent | `parent@demo.com` |
+- `admin@demo.com`
+- `teacher@demo.com`
+- `student@demo.com`
+- `student2@demo.com`
+- `parent@demo.com`
 
-Use demo credentials only for local development. Change or remove them before deploying a real service.
+Passwords are read only from the `SEED_*_PASSWORD` variables and must contain at least 12 characters. They are never stored in the documentation or source. Remove or replace seed accounts before production use.
 
-## Useful commands
+Public registration creates only `STUDENT` and `PARENT` accounts. Staff accounts must be created through the protected admin endpoints or by a trusted operator/seed process.
 
-| Command | Purpose |
-| --- | --- |
-| `npm run dev` | Start the development server |
-| `npm run build` | Build the production app |
-| `npm run start` | Serve the production build |
-| `npm run lint` | Run ESLint |
-| `npx prisma studio` | Browse local database records |
-| `npx prisma migrate dev` | Apply development migrations |
+## Authentication
+
+Protected API routes require:
+
+```text
+Authorization: Bearer <jwt>
+```
+
+The shared frontend API client stores the login token and clears it on logout or authentication failures. API authorization is enforced by the role-aware middleware and route-level ownership checks.
+
+## Verification
+
+```bash
+npm ci
+npx prisma generate
+npx tsc --noEmit
+npm run build
+npm run test:api
+```
+
+`npm run test:api` requires the application server to be running with a seeded test database and the matching seed password variables. The repository test suite checks login, all four role scopes, 401/403 denials, public registration restrictions, and AI fallback/rate limiting.
+
+The project does not currently include a working ESLint dependency; `npm run lint` is not available until ESLint is added and configured.
+
+## API and documentation
+
+- [API documentation](API_DOCUMENTATION.md)
+- [Quick start](QUICK_START.md)
+- [Backend overview](BACKEND_README.md)
+- [Backend summary](BACKEND_SUMMARY.md)
+- [Backend index](BACKEND_INDEX.md)
+- [Completion report](COMPLETION_REPORT.md)
 
 ## Project layout
 
 ```text
 app/          Next.js pages and API routes
-components/   Shared interface components
-context/      React context providers
-hooks/        Reusable React hooks
-lib/          Database, auth, API, and utility code
-prisma/       Schema, migrations, and seed data
-public/       Static assets and translations
-styles/       Shared styles
+components/   React components
+lib/          Authentication, API client, validation, and Prisma access
+prisma/       Prisma schema and seed script
+tests/        API integration tests
+public/       Static assets
 ```
-
-## Built with
-
-Next.js App Router, React, TypeScript, Tailwind CSS, Prisma, SQLite, Radix UI, and Lucide icons.
-
-## Contributing
-
-Issues and pull requests are welcome in [this repository](https://github.com/Zohaib-Karim/Impact-Score--NGO-Student-Growth-Tracker). Please describe the change clearly and include steps to reproduce any reported bug.
-
-## License
-
-This project is identified as MIT licensed. See [LICENSE](LICENSE) for the license text.
-
----
-
-Made for education and student growth.

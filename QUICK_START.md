@@ -1,261 +1,108 @@
-# ImpactScore Backend - Quick Start Guide
+# ImpactScore - Quick Start
 
 ## Prerequisites
-- Node.js 18+ installed
-- npm or yarn package manager
 
-## Installation & Setup
+- Node.js 18 or newer
+- npm
+- A secure `JWT_SECRET` of at least 32 characters
 
-### 1. Install Dependencies
+## Install
+
+Use npm consistently:
+
 ```bash
-npm install --legacy-peer-deps
+npm ci
+npx prisma generate
 ```
 
-### 2. Setup Database
-```bash
-# Run migrations
-npx prisma migrate dev --name init
+Do not use `--force` or `--legacy-peer-deps`.
 
-# Seed demo data
+## Configure
+
+Copy the environment example:
+
+```bash
+cp .env.example .env.local
+```
+
+Windows PowerShell:
+
+```powershell
+Copy-Item .env.example .env.local
+```
+
+Set `DATABASE_URL`, `JWT_SECRET`, all five `SEED_*_PASSWORD` values, and optionally the Gemini settings:
+
+```env
+DATABASE_URL="file:./dev.db"
+JWT_SECRET="<at-least-32-random-characters>"
+GOOGLE_GENERATIVE_AI_API_KEY="<optional-api-key>"
+GEMINI_MODEL="gemini-3.5-flash-lite"
+```
+
+Seed passwords must each contain at least 12 characters.
+
+## Create the database
+
+For a new local SQLite database:
+
+```bash
+npx prisma db push
 npx prisma db seed
-```
-
-### 3. Start Development Server
-```bash
 npm run dev
 ```
 
-The server will start at `http://localhost:3000`
+Open `http://localhost:3000`.
 
-## Demo Credentials
+## Account provisioning
 
-### Admin Account
-- Email: `admin@demo.com`
-- Password: `password`
+The seed script creates the demo account names. Their passwords come from:
 
-### Teacher Accounts
-- Email: `teacher1@demo.com` or `teacher2@demo.com`
-- Password: `password`
+- `SEED_ADMIN_PASSWORD`
+- `SEED_TEACHER_PASSWORD`
+- `SEED_STUDENT_PASSWORD`
+- `SEED_PARENT_PASSWORD`
+- `SEED_STUDENT2_PASSWORD`
 
-### Student Accounts
-- Email: `student1@demo.com` to `student5@demo.com`
-- Password: `password`
+Public `/api/auth/register` requests allow only `STUDENT` and `PARENT`. Admin-only APIs create staff accounts. In a deployed system, provision the initial admin through a trusted operator or seed process.
 
-### Parent Accounts
-- Email: `parent1@demo.com` or `parent2@demo.com`
-- Password: `password`
+## Login example
 
-## Testing the API
-
-### 1. Login and Get Token
 ```bash
 curl -X POST http://localhost:3000/api/auth/login \
   -H "Content-Type: application/json" \
   -d '{
     "email": "student@demo.com",
-    "password": "password"
+    "password": "<SEED_STUDENT_PASSWORD>"
   }'
 ```
 
-Response:
-```json
-{
-  "success": true,
-  "user": {
-    "id": "...",
-    "name": "Student Name",
-    "email": "student@demo.com",
-    "role": "STUDENT",
-    "center": "Main Center"
-  },
-  "token": "eyJhbGciOiJIUzI1NiIs..."
-}
-```
+Use the returned token:
 
-### 2. Use Token for API Calls
 ```bash
-curl -X GET http://localhost:3000/api/students \
-  -H "Authorization: Bearer YOUR_TOKEN_HERE"
+curl http://localhost:3000/api/students \
+  -H "Authorization: Bearer <token>"
 ```
 
-## Common API Endpoints
+## Common commands
 
-### Get Students
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Start development |
+| `npm run build` | Create production build |
+| `npm run start` | Serve production build |
+| `npx prisma generate` | Generate Prisma Client |
+| `npx prisma db push` | Sync a development SQLite database |
+| `npx prisma db seed` | Seed configured accounts and data |
+| `npx prisma studio` | Inspect SQLite data |
+| `npx tsc --noEmit` | Run TypeScript checking |
+| `npm run test:api` | Run API role/integration tests |
+
+## Database reset
+
+Resetting deletes local database data. Do not run it against a database containing data you need.
+
 ```bash
-GET /api/students
-Authorization: Bearer {token}
-```
-
-### Get Goals
-```bash
-GET /api/goals?studentId=student-id
-Authorization: Bearer {token}
-```
-
-### Award XP
-```bash
-POST /api/xp/award
-Authorization: Bearer {token}
-Content-Type: application/json
-
-{
-  "studentId": "student-id",
-  "amount": 100,
-  "category": "homework",
-  "note": "Completed homework"
-}
-```
-
-### Get Student Analytics
-```bash
-GET /api/analytics/students?studentId=student-id
-Authorization: Bearer {token}
-```
-
-### Mark Attendance
-```bash
-POST /api/attendance
-Authorization: Bearer {token}
-Content-Type: application/json
-
-{
-  "studentId": "student-id",
-  "date": "2024-12-20",
-  "status": "PRESENT",
-  "notes": "Present"
-}
-```
-
-## Database Management
-
-### View Database in Prisma Studio
-```bash
-npx prisma studio
-```
-
-Opens at `http://localhost:5555`
-
-### Reset Database
-```bash
-npx prisma migrate reset --force
-```
-
-### Generate Prisma Client
-```bash
-npx prisma generate
-```
-
-## Project Structure
-
-```
-app/api/
-├── auth/
-│   ├── login/route.ts
-│   └── register/route.ts
-├── students/route.ts
-├── teachers/route.ts
-├── parents/route.ts
-├── goals/route.ts
-├── badges/route.ts
-├── xp/award/route.ts
-├── schedule/route.ts
-├── live-classes/route.ts
-├── study-materials/route.ts
-├── attendance/route.ts
-└── analytics/students/route.ts
-
-lib/
-├── jwt.ts (JWT utilities)
-├── middleware.ts (Auth middleware)
-├── prisma.ts (Database client)
-├── helpers.ts (Helper functions)
-├── validation.ts (Data validation)
-└── errors.ts (Error handling)
-
-prisma/
-├── schema.prisma (Database schema)
-├── seed.js (Demo data)
-└── dev.db (SQLite database)
-```
-
-## Environment Variables
-
-Create `.env.local` file:
-```
-DATABASE_URL=file:./prisma/dev.db
-JWT_SECRET=your-secret-key-here
-NEXT_PUBLIC_API_URL=http://localhost:3000
-OPENAI_API_KEY=your-openai-key
-```
-
-## Troubleshooting
-
-### Database Connection Error
-```bash
-# Reset database
-npx prisma migrate reset --force
-
-# Re-seed data
+npx prisma migrate reset
 npx prisma db seed
 ```
-
-### Port Already in Use
-```bash
-# Use different port
-npm run dev -- -p 3001
-```
-
-### Module Not Found
-```bash
-# Reinstall dependencies
-rm -rf node_modules package-lock.json
-npm install --legacy-peer-deps
-```
-
-### Prisma Client Error
-```bash
-# Regenerate Prisma client
-npx prisma generate
-```
-
-## API Documentation
-
-For complete API documentation, see `API_DOCUMENTATION.md`
-
-## Features Implemented
-
-✅ User Authentication (Login/Register)
-✅ Role-Based Access Control
-✅ Student Management
-✅ Teacher Management
-✅ Parent Management
-✅ XP & Leveling System
-✅ Badge System
-✅ Goal Tracking
-✅ Schedule Management
-✅ Live Classes
-✅ Study Materials
-✅ Attendance Tracking
-✅ Analytics & Progress Reports
-✅ JWT Authentication
-✅ Password Hashing
-✅ Data Validation
-✅ Error Handling
-
-## Next Steps
-
-1. **Connect Frontend**: Update frontend to use these API endpoints
-2. **Add Tests**: Write unit and integration tests
-3. **Deploy**: Deploy to production environment
-4. **Monitor**: Set up logging and monitoring
-
-## Support
-
-- API Documentation: `API_DOCUMENTATION.md`
-- Backend Summary: `BACKEND_SUMMARY.md`
-- Database Schema: `prisma/schema.prisma`
-
----
-
-**Happy Coding! 🚀**
-
