@@ -3,15 +3,30 @@ import bcrypt from "bcryptjs"
 
 const prisma = new PrismaClient()
 
+function requireSeedPassword(name: string): string {
+  const password = process.env[name]
+  if (!password || password.length < 12) {
+    throw new Error(`${name} must be configured with at least 12 characters`)
+  }
+  return password
+}
+
 async function main() {
   console.log("Seeding database...")
+  const passwords = {
+    admin: await bcrypt.hash(requireSeedPassword("SEED_ADMIN_PASSWORD"), 10),
+    teacher: await bcrypt.hash(requireSeedPassword("SEED_TEACHER_PASSWORD"), 10),
+    student: await bcrypt.hash(requireSeedPassword("SEED_STUDENT_PASSWORD"), 10),
+    parent: await bcrypt.hash(requireSeedPassword("SEED_PARENT_PASSWORD"), 10),
+    student2: await bcrypt.hash(requireSeedPassword("SEED_STUDENT2_PASSWORD"), 10),
+  }
 
   // Create users
   const adminUser = await prisma.user.create({
     data: {
       name: "Admin User",
       email: "admin@demo.com",
-      password: await bcrypt.hash("password", 10),
+      password: passwords.admin,
       role: "ADMIN",
       center: "Main Center",
       admin: {
@@ -26,7 +41,7 @@ async function main() {
     data: {
       name: "Ms. Patel",
       email: "teacher@demo.com",
-      password: await bcrypt.hash("password", 10),
+      password: passwords.teacher,
       role: "TEACHER",
       center: "Main Center",
       teacher: {
@@ -43,7 +58,7 @@ async function main() {
     data: {
       name: "Priya Sharma",
       email: "student@demo.com",
-      password: await bcrypt.hash("password", 10),
+      password: passwords.student,
       role: "STUDENT",
       center: "Main Center",
       student: {
@@ -63,7 +78,7 @@ async function main() {
     data: {
       name: "Mr. Sharma",
       email: "parent@demo.com",
-      password: await bcrypt.hash("password", 10),
+      password: passwords.parent,
       role: "PARENT",
       center: "Main Center",
       parent: {
@@ -72,6 +87,7 @@ async function main() {
         },
       },
     },
+    include: { parent: true },
   })
 
   // Create another student
@@ -79,7 +95,7 @@ async function main() {
     data: {
       name: "Rahul Kumar",
       email: "student2@demo.com",
-      password: await bcrypt.hash("password", 10),
+      password: passwords.student2,
       role: "STUDENT",
       center: "Main Center",
       student: {
@@ -93,6 +109,11 @@ async function main() {
       },
     },
     include: { student: true },
+  })
+
+  await prisma.student.updateMany({
+    where: { id: { in: [studentUser.student!.id, student2User.student!.id] } },
+    data: { parentId: parentUser.parent!.id },
   })
 
   // Create badges
