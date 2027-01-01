@@ -11,16 +11,15 @@ import { TrendingUp, Calendar, LogOut, Trophy, Zap, Target, Users, Sparkles, Vid
 import { LanguageSelector } from "@/components/language-selector"
 import { AIStudyBuddy } from "@/components/ai-study-buddy"
 import { useLanguage } from "@/context/language-context"
+import { apiClient, logout } from "@/lib/api-client"
+import type { StudentDashboardData } from "@/lib/api-client"
 
-interface StudentDashboardContentProps {
-  user: any
-}
-
-export default function StudentDashboardContent({ user }: StudentDashboardContentProps) {
+export default function StudentDashboardContent() {
   const router = useRouter()
   const { t } = useLanguage()
   const [isMounted, setIsMounted] = useState(false)
-  const [studentData, setStudentData] = useState({
+  const [studentData, setStudentData] = useState<StudentDashboardData>({
+    id: "",
     name: "Loading...",
     level: 1,
     xp: 0,
@@ -28,10 +27,14 @@ export default function StudentDashboardContent({ user }: StudentDashboardConten
     totalBadges: 0,
     streak: 0,
     rank: 0,
-    badges: [] as any[],
-    goals: [] as any[],
+    attendance: 0,
+    center: "",
+    badges: [],
+    goals: [],
+    xpTransactions: [],
   })
   const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState("")
   const [schedules, setSchedules] = useState<any[]>([])
   const [loadingSchedules, setLoadingSchedules] = useState(false)
 
@@ -43,19 +46,11 @@ export default function StudentDashboardContent({ user }: StudentDashboardConten
 
   const fetchStudentData = async () => {
     try {
-      // Get student ID from user object
-      const studentId = user?.id || "s1"
-
-      const response = await fetch(`/api/students/get-data?studentId=${studentId}`)
-      const result = await response.json()
-
-      if (result.success) {
-        setStudentData(result.data)
-      } else {
-        console.error("Failed to fetch student data:", result.error)
-      }
+      const result = await apiClient.getStudentData()
+      setStudentData(result.data)
     } catch (error) {
       console.error("Error fetching student data:", error)
+      setError(error instanceof Error ? error.message : "Failed to load student data")
     } finally {
       setIsLoading(false)
     }
@@ -64,23 +59,14 @@ export default function StudentDashboardContent({ user }: StudentDashboardConten
   const fetchSchedules = async () => {
     setLoadingSchedules(true)
     try {
-      const studentId = user?.id || "s1"
-      const response = await fetch(`/api/schedules?studentId=${studentId}`)
-      const result = await response.json()
-
-      if (result.success) {
-        setSchedules(result.data)
-      }
+      const result = await apiClient.getSchedules()
+      setSchedules(result.data)
     } catch (error) {
       console.error("Error fetching schedules:", error)
+      setError(error instanceof Error ? error.message : "Failed to load schedule")
     } finally {
       setLoadingSchedules(false)
     }
-  }
-
-  const handleLogout = () => {
-    localStorage.removeItem("user")
-    window.location.href = "/"
   }
 
   const progressToNext = (studentData.xp / studentData.nextLevelXP) * 100
@@ -102,6 +88,11 @@ export default function StudentDashboardContent({ user }: StudentDashboardConten
       <div className="absolute inset-0 bg-white/80 backdrop-blur-sm"></div>
 
       <div className="relative z-10">
+        {error && (
+          <p role="alert" className="container mx-auto px-4 py-3 text-red-700">
+            {error}
+          </p>
+        )}
         {/* Header */}
         <div className="bg-gradient-to-r from-purple-600 via-pink-500 to-orange-400 shadow-lg">
           <div className="container mx-auto px-4 py-6">
@@ -120,7 +111,7 @@ export default function StudentDashboardContent({ user }: StudentDashboardConten
                 </Badge>
                 <Button
                   variant="outline"
-                  onClick={handleLogout}
+                  onClick={logout}
                   className="bg-white/20 text-white border-white/30 hover:bg-white/30"
                 >
                   <LogOut className="h-4 w-4 mr-2" />
@@ -203,7 +194,7 @@ export default function StudentDashboardContent({ user }: StudentDashboardConten
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-red-100 text-lg">{t("student.currentStreak")}</p>
-                    <p className="text-4xl font-bold">{studentData.streak}</p>
+                    <p className="text-4xl font-bold">{studentData.streak ?? "—"}</p>
                   </div>
                   <div className="text-6xl">🔥</div>
                 </div>
@@ -246,7 +237,7 @@ export default function StudentDashboardContent({ user }: StudentDashboardConten
               <TabsTrigger value="badges">🏆 {t("student.badges")}</TabsTrigger>
               <TabsTrigger value="goals">🎯 {t("student.goals")}</TabsTrigger>
               <TabsTrigger value="schedule">📅 Schedule</TabsTrigger>
-              <TabsTrigger value="leaderboard">👑 {t("student.leaderboard")}</TabsTrigger>
+              <TabsTrigger value="leaderboard">              👑 Your progress</TabsTrigger>
             </TabsList>
 
             <TabsContent value="overview">
@@ -260,20 +251,18 @@ export default function StudentDashboardContent({ user }: StudentDashboardConten
                   </CardHeader>
                   <CardContent>
                     <div className="space-y-4">
-                      {[
-                        { activity: t("student.completedMathHomework"), xp: 25, emoji: "📝" },
-                        { activity: t("student.perfectAttendance"), xp: 50, emoji: "✅" },
-                        { activity: t("student.helpedClassmate"), xp: 30, emoji: "🤝" },
-                      ].map((item, i) => (
+                      {studentData.xpTransactions.length === 0 ? (
+                        <p className="text-center text-gray-500">No recent activity yet.</p>
+                      ) : studentData.xpTransactions.map((item) => (
                         <div
-                          key={i}
+                          key={item.id}
                           className="flex items-center justify-between p-4 bg-gradient-to-r from-blue-50 to-purple-50 rounded-lg"
                         >
                           <div className="flex items-center gap-3">
-                            <span className="text-2xl">{item.emoji}</span>
-                            <p className="font-semibold">{item.activity}</p>
+                            <span className="text-2xl">⚡</span>
+                            <p className="font-semibold">{item.note || item.category}</p>
                           </div>
-                          <Badge className="bg-yellow-100 text-yellow-800">+{item.xp} XP</Badge>
+                          <Badge className="bg-yellow-100 text-yellow-800">+{item.amount} XP</Badge>
                         </div>
                       ))}
                     </div>
@@ -288,20 +277,13 @@ export default function StudentDashboardContent({ user }: StudentDashboardConten
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-6">
-                    {[
-                      { label: `✅ ${t("student.attendance")}`, value: 100 },
-                      { label: `📝 ${t("student.homework")}`, value: 85 },
-                      { label: `😊 ${t("student.behavior")}`, value: 95 },
-                      { label: `🙋 ${t("student.participation")}`, value: 90 },
-                    ].map((item, i) => (
-                      <div key={i}>
-                        <div className="flex justify-between mb-2">
-                          <span className="text-lg font-semibold">{item.label}</span>
-                          <span className="text-lg font-bold text-green-600">{item.value}%</span>
-                        </div>
-                        <Progress value={item.value} className="h-4" />
+                    <div>
+                      <div className="flex justify-between mb-2">
+                        <span className="text-lg font-semibold">✅ {t("student.attendance")}</span>
+                        <span className="text-lg font-bold text-green-600">{studentData.attendance}%</span>
                       </div>
-                    ))}
+                      <Progress value={studentData.attendance} className="h-4" />
+                    </div>
                   </CardContent>
                 </Card>
               </div>
@@ -451,33 +433,13 @@ export default function StudentDashboardContent({ user }: StudentDashboardConten
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-4">
-                    {[
-                      { rank: 1, name: "Rahul Kumar", xp: 1380, avatar: "🦸‍♂️" },
-                      { rank: 2, name: "Anita Singh", xp: 1290, avatar: "🌟" },
-                      { rank: 3, name: "Priya Sharma", xp: 1250, avatar: "🎨" },
-                    ].map((student) => (
-                      <div
-                        key={student.rank}
-                        className={`flex items-center justify-between p-6 rounded-xl ${
-                          student.name === "Priya Sharma"
-                            ? "bg-gradient-to-r from-blue-100 to-purple-100 border-4 border-blue-300 transform scale-105"
-                            : "bg-gradient-to-r from-gray-50 to-white border-2 border-gray-200"
-                        }`}
-                      >
-                        <div className="flex items-center gap-6">
-                          <div className="w-12 h-12 rounded-full flex items-center justify-center text-2xl font-bold bg-gradient-to-r from-yellow-400 to-yellow-600 text-white">
-                            #{student.rank}
-                          </div>
-                          <div className="flex items-center gap-3">
-                            <span className="text-3xl">{student.avatar}</span>
-                            <p className="text-xl font-bold">{student.name}</p>
-                          </div>
-                        </div>
-                        <div className="text-right">
-                          <p className="text-2xl font-bold text-purple-600">{student.xp} XP</p>
-                        </div>
-                      </div>
-                    ))}
+                    <div className="flex items-center justify-between rounded-xl border-2 border-blue-300 bg-gradient-to-r from-blue-100 to-purple-100 p-6">
+                      <p className="text-xl font-bold">{studentData.name}</p>
+                      <p className="text-2xl font-bold text-purple-600">{studentData.xp} XP</p>
+                    </div>
+                    <p className="text-center text-gray-600">
+                      {studentData.rank > 1 ? `Rank ${studentData.rank} in your group` : "Your progress is shown here."}
+                    </p>
                   </div>
                 </CardContent>
               </Card>
@@ -487,7 +449,7 @@ export default function StudentDashboardContent({ user }: StudentDashboardConten
       </div>
 
       {/* AI Study Buddy */}
-      <AIStudyBuddy studentId={user?.id || "s1"} />
+      <AIStudyBuddy />
     </div>
   )
 }

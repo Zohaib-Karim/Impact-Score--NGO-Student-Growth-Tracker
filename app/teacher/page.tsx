@@ -13,40 +13,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Progress } from "@/components/ui/progress"
 import { Users, Award, Plus, Star, LogOut, CheckCircle, Target, Calendar, Clock, Trash2 } from "lucide-react"
-
-// Mock data
-const mockStudents = [
-  {
-    id: 1,
-    name: "Priya Sharma",
-    xp: 1250,
-    level: 5,
-    attendance: 95,
-    badges: ["Good Student", "Perfect Attendance", "Helper"],
-    recentActivity: "Completed math homework",
-    goals: ["Improve handwriting", "Learn multiplication tables"],
-  },
-  {
-    id: 2,
-    name: "Rahul Kumar",
-    xp: 980,
-    level: 4,
-    attendance: 88,
-    badges: ["Team Player", "Creative Thinker"],
-    recentActivity: "Helped classmate with reading",
-    goals: ["Read 5 books this month", "Improve attendance"],
-  },
-  {
-    id: 3,
-    name: "Anita Singh",
-    xp: 1100,
-    level: 4,
-    attendance: 92,
-    badges: ["Quick Learner", "Good Behavior"],
-    recentActivity: "Scored 90% in science test",
-    goals: ["Master fractions", "Join art club"],
-  },
-]
+import { apiClient, getStoredUser, logout } from "@/lib/api-client"
+import type { ScheduleRecord, SessionUser, StudentRecord } from "@/lib/api-client"
 
 const behaviorCategories = [
   { id: "attendance", name: "Attendance", xp: 10 },
@@ -58,7 +26,8 @@ const behaviorCategories = [
 ]
 
 export default function TeacherDashboard() {
-  const [user, setUser] = useState<any>(null)
+  const [user, setUser] = useState<SessionUser | null>(null)
+  const [students, setStudents] = useState<StudentRecord[]>([])
   const [selectedStudent, setSelectedStudent] = useState("")
   const [xpForm, setXpForm] = useState({ category: "", points: "", note: "" })
   const [goalForm, setGoalForm] = useState({ student: "", goal: "", deadline: "" })
@@ -71,44 +40,46 @@ export default function TeacherDashboard() {
     endTime: "",
     room: "",
   })
-  const [schedules, setSchedules] = useState<any[]>([])
+  const [schedules, setSchedules] = useState<ScheduleRecord[]>([])
+  const [loadingStudents, setLoadingStudents] = useState(true)
   const [loadingSchedules, setLoadingSchedules] = useState(false)
+  const [error, setError] = useState("")
 
   useEffect(() => {
-    const userData = localStorage.getItem("user")
-    if (userData) {
-      const parsedUser = JSON.parse(userData)
-      // Check for both uppercase and lowercase for compatibility
-      if (parsedUser.role !== "TEACHER" && parsedUser.role !== "teacher") {
-        alert("Access denied. Teacher role required.")
-        window.location.href = "/"
-        return
-      }
-      setUser(parsedUser)
-      fetchSchedules()
-    } else {
-      window.location.href = "/"
+    const currentUser = getStoredUser()
+    if (!currentUser || currentUser.role !== "TEACHER") {
+      logout()
+      return
     }
+    setUser(currentUser)
+    void fetchStudents()
+    void fetchSchedules()
   }, [])
+
+  const fetchStudents = async () => {
+    setLoadingStudents(true)
+    try {
+      const response = await apiClient.getStudents()
+      setStudents(response.data)
+    } catch (error) {
+      console.error("Error fetching students:", error)
+      setError(error instanceof Error ? error.message : "Failed to load students")
+    } finally {
+      setLoadingStudents(false)
+    }
+  }
 
   const fetchSchedules = async () => {
     setLoadingSchedules(true)
     try {
-      const response = await fetch("/api/schedules?teacherId=2")
-      const data = await response.json()
-      if (data.success) {
-        setSchedules(data.data)
-      }
+      const response = await apiClient.getSchedules()
+      setSchedules(response.data)
     } catch (error) {
       console.error("Error fetching schedules:", error)
+      setError(error instanceof Error ? error.message : "Failed to load schedules")
     } finally {
       setLoadingSchedules(false)
     }
-  }
-
-  const handleLogout = () => {
-    localStorage.removeItem("user")
-    window.location.href = "/"
   }
 
   const handleAwardXP = async (e: React.FormEvent) => {
@@ -120,37 +91,20 @@ export default function TeacherDashboard() {
     }
 
     try {
-      // Find the student in mock data to get their ID
-      const student = mockStudents.find(s => s.id.toString() === selectedStudent)
+      const student = students.find((item) => item.id === selectedStudent)
       if (!student) {
         alert("Student not found")
         return
       }
 
-      // Update the student's XP in the database
-      const response = await fetch("/api/students/update-xp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          studentId: `s${selectedStudent}`, // Convert to database ID format
-          xp: Number.parseInt(xpForm.points),
-          category: xpForm.category,
-          note: xpForm.note,
-        }),
-      })
-
-      const data = await response.json()
-
-      if (data.success) {
-        alert(`✅ Awarded ${xpForm.points} XP to ${student.name} for ${xpForm.category}!`)
-        setXpForm({ category: "", points: "", note: "" })
-        setSelectedStudent("")
-      } else {
-        alert(`❌ Failed to award XP: ${data.error}`)
-      }
+      await apiClient.awardXP(student.id, Number.parseInt(xpForm.points), xpForm.category, xpForm.note)
+      alert(`✅ Awarded ${xpForm.points} XP to ${student.user.name} for ${xpForm.category}!`)
+      setXpForm({ category: "", points: "", note: "" })
+      setSelectedStudent("")
+      await fetchStudents()
     } catch (error) {
       console.error("Error awarding XP:", error)
-      alert("❌ Failed to award XP. Please try again.")
+      alert(error instanceof Error ? error.message : "Failed to award XP")
     }
   }
 
@@ -163,34 +117,19 @@ export default function TeacherDashboard() {
     }
 
     try {
-      const student = mockStudents.find(s => s.id.toString() === goalForm.student)
+      const student = students.find((item) => item.id === goalForm.student)
       if (!student) {
         alert("Student not found")
         return
       }
 
-      const response = await fetch("/api/students/add-goal", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          studentId: `s${goalForm.student}`,
-          title: goalForm.goal,
-          description: goalForm.goal,
-          deadline: goalForm.deadline,
-        }),
-      })
-
-      const data = await response.json()
-
-      if (data.success) {
-        alert(`✅ Goal set for ${student.name}: ${goalForm.goal}`)
-        setGoalForm({ student: "", goal: "", deadline: "" })
-      } else {
-        alert(`❌ Failed to set goal: ${data.error}`)
-      }
+      await apiClient.createGoal(student.id, goalForm.goal, goalForm.goal, goalForm.deadline)
+      alert(`✅ Goal set for ${student.user.name}: ${goalForm.goal}`)
+      setGoalForm({ student: "", goal: "", deadline: "" })
+      await fetchStudents()
     } catch (error) {
       console.error("Error setting goal:", error)
-      alert("❌ Failed to set goal. Please try again.")
+      alert(error instanceof Error ? error.message : "Failed to set goal")
     }
   }
 
@@ -201,34 +140,19 @@ export default function TeacherDashboard() {
     }
 
     try {
-      const student = mockStudents.find(s => s.id.toString() === badgeStudent)
+      const student = students.find((item) => item.id === badgeStudent)
       if (!student) {
         alert("Student not found")
         return
       }
 
-      const response = await fetch("/api/students/add-badge", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          studentId: `s${badgeStudent}`,
-          name: badgeName,
-          description: badgeDescription,
-          icon: icon,
-        }),
-      })
-
-      const data = await response.json()
-
-      if (data.success) {
-        alert(`✅ Badge "${badgeName}" awarded to ${student.name}!`)
-        setBadgeStudent("")
-      } else {
-        alert(`❌ Failed to award badge: ${data.error}`)
-      }
+      await apiClient.awardBadge(student.id, badgeName, badgeDescription, icon)
+      alert(`✅ Badge "${badgeName}" awarded to ${student.user.name}!`)
+      setBadgeStudent("")
+      await fetchStudents()
     } catch (error) {
       console.error("Error awarding badge:", error)
-      alert("❌ Failed to award badge. Please try again.")
+      alert(error instanceof Error ? error.message : "Failed to award badge")
     }
   }
 
@@ -241,40 +165,20 @@ export default function TeacherDashboard() {
     }
 
     try {
-      const response = await fetch("/api/schedules", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          teacherId: "2",
-          studentIds: scheduleForm.students,
-          subject: scheduleForm.subject,
-          dayOfWeek: scheduleForm.dayOfWeek,
-          startTime: scheduleForm.startTime,
-          endTime: scheduleForm.endTime,
-          room: scheduleForm.room,
-          center: "Main Center",
-        }),
+      await apiClient.createSchedule({
+        studentIds: scheduleForm.students,
+        subject: scheduleForm.subject,
+        dayOfWeek: Number.parseInt(scheduleForm.dayOfWeek),
+        startTime: scheduleForm.startTime,
+        endTime: scheduleForm.endTime,
+        room: scheduleForm.room,
       })
-
-      const data = await response.json()
-
-      if (data.success) {
-        alert(`✅ Schedule created for ${scheduleForm.subject}!`)
-        setScheduleForm({
-          students: [],
-          subject: "",
-          dayOfWeek: "",
-          startTime: "",
-          endTime: "",
-          room: "",
-        })
-        fetchSchedules()
-      } else {
-        alert(`❌ Failed to create schedule: ${data.error}`)
-      }
+      alert(`✅ Schedule created for ${scheduleForm.subject}!`)
+      setScheduleForm({ students: [], subject: "", dayOfWeek: "", startTime: "", endTime: "", room: "" })
+      await fetchSchedules()
     } catch (error) {
       console.error("Error creating schedule:", error)
-      alert("❌ Failed to create schedule. Please try again.")
+      alert(error instanceof Error ? error.message : "Failed to create schedule")
     }
   }
 
@@ -284,21 +188,12 @@ export default function TeacherDashboard() {
     }
 
     try {
-      const response = await fetch(`/api/schedules?scheduleId=${scheduleId}`, {
-        method: "DELETE",
-      })
-
-      const data = await response.json()
-
-      if (data.success) {
-        alert("✅ Schedule deleted successfully!")
-        fetchSchedules()
-      } else {
-        alert(`❌ Failed to delete schedule: ${data.error}`)
-      }
+      await apiClient.deleteSchedule(scheduleId)
+      alert("✅ Schedule deleted successfully!")
+      await fetchSchedules()
     } catch (error) {
       console.error("Error deleting schedule:", error)
-      alert("❌ Failed to delete schedule. Please try again.")
+      alert(error instanceof Error ? error.message : "Failed to delete schedule")
     }
   }
 
@@ -310,6 +205,14 @@ export default function TeacherDashboard() {
         : [...prev.students, studentId]
     }))
   }
+
+  const averageAttendance = students.length
+    ? Math.round(students.reduce((total, student) => total + student.attendance, 0) / students.length)
+    : 0
+  const activeGoalCount = students.reduce(
+    (total, student) => total + student.goals.filter((goal) => goal.status === "ACTIVE").length,
+    0,
+  )
 
   if (!user) {
     return <div>Loading...</div>
@@ -327,7 +230,7 @@ export default function TeacherDashboard() {
             </div>
             <div className="flex items-center gap-4">
               <Badge variant="secondary">Teacher</Badge>
-              <Button variant="outline" onClick={handleLogout}>
+              <Button variant="outline" onClick={logout}>
                 <LogOut className="h-4 w-4 mr-2" />
                 Logout
               </Button>
@@ -337,6 +240,7 @@ export default function TeacherDashboard() {
       </div>
 
       <div className="container mx-auto px-4 py-8">
+        {error && <p role="alert" className="mb-6 text-red-700">{error}</p>}
         {/* Quick Stats */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
           <Card>
@@ -344,7 +248,7 @@ export default function TeacherDashboard() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-gray-600">My Students</p>
-                  <p className="text-3xl font-bold">{mockStudents.length}</p>
+                  <p className="text-3xl font-bold">{loadingStudents ? "…" : students.length}</p>
                 </div>
                 <Users className="h-8 w-8 text-blue-500" />
               </div>
@@ -355,8 +259,8 @@ export default function TeacherDashboard() {
             <CardContent className="pt-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm font-medium text-gray-600">XP Awarded Today</p>
-                  <p className="text-3xl font-bold">450</p>
+                  <p className="text-sm font-medium text-gray-600">Total Student XP</p>
+                  <p className="text-3xl font-bold">{students.reduce((total, student) => total + student.xp, 0)}</p>
                 </div>
                 <Award className="h-8 w-8 text-yellow-500" />
               </div>
@@ -368,7 +272,7 @@ export default function TeacherDashboard() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-gray-600">Avg Attendance</p>
-                  <p className="text-3xl font-bold">92%</p>
+                  <p className="text-3xl font-bold">{students.length ? `${averageAttendance}%` : "—"}</p>
                 </div>
                 <CheckCircle className="h-8 w-8 text-green-500" />
               </div>
@@ -380,7 +284,7 @@ export default function TeacherDashboard() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-gray-600">Active Goals</p>
-                  <p className="text-3xl font-bold">12</p>
+                  <p className="text-3xl font-bold">{activeGoalCount}</p>
                 </div>
                 <Target className="h-8 w-8 text-purple-500" />
               </div>
@@ -398,12 +302,17 @@ export default function TeacherDashboard() {
           </TabsList>
 
           <TabsContent value="students">
+            {loadingStudents ? (
+              <p className="py-8 text-center text-gray-600">Loading students...</p>
+            ) : students.length === 0 ? (
+              <p className="py-8 text-center text-gray-600">No students are assigned to your account yet.</p>
+            ) : (
             <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
-              {mockStudents.map((student) => (
+              {students.map((student) => (
                 <Card key={student.id}>
                   <CardHeader>
                     <div className="flex items-center justify-between">
-                      <CardTitle className="text-lg">{student.name}</CardTitle>
+                      <CardTitle className="text-lg">{student.user.name}</CardTitle>
                       <Badge variant="outline">Level {student.level}</Badge>
                     </div>
                     <CardDescription>
@@ -421,15 +330,17 @@ export default function TeacherDashboard() {
 
                     <div>
                       <p className="text-sm font-medium mb-2">Recent Activity</p>
-                      <p className="text-sm text-gray-600">{student.recentActivity}</p>
+                      <p className="text-sm text-gray-600">
+                        {student.xpTransactions[0]?.note || student.xpTransactions[0]?.category || "No recent activity recorded"}
+                      </p>
                     </div>
 
                     <div>
                       <p className="text-sm font-medium mb-2">Badges ({student.badges.length})</p>
                       <div className="flex flex-wrap gap-1">
-                        {student.badges.map((badge, index) => (
-                          <Badge key={index} variant="secondary" className="text-xs">
-                            {badge}
+                        {student.badges.map((badge) => (
+                          <Badge key={badge.id} variant="secondary" className="text-xs">
+                            {badge.name}
                           </Badge>
                         ))}
                       </div>
@@ -438,10 +349,10 @@ export default function TeacherDashboard() {
                     <div>
                       <p className="text-sm font-medium mb-2">Current Goals</p>
                       <ul className="text-sm text-gray-600 space-y-1">
-                        {student.goals.map((goal, index) => (
-                          <li key={index} className="flex items-center gap-2">
+                        {student.goals.map((goal) => (
+                          <li key={goal.id} className="flex items-center gap-2">
                             <Target className="h-3 w-3" />
-                            {goal}
+                            {goal.title}
                           </li>
                         ))}
                       </ul>
@@ -450,6 +361,7 @@ export default function TeacherDashboard() {
                 </Card>
               ))}
             </div>
+            )}
           </TabsContent>
 
           <TabsContent value="evaluate">
@@ -468,9 +380,9 @@ export default function TeacherDashboard() {
                           <SelectValue placeholder="Choose a student" />
                         </SelectTrigger>
                         <SelectContent>
-                          {mockStudents.map((student) => (
+                          {students.map((student) => (
                             <SelectItem key={student.id} value={student.id.toString()}>
-                              {student.name}
+                              {student.user.name}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -563,9 +475,9 @@ export default function TeacherDashboard() {
                         <SelectValue placeholder="Choose a student" />
                       </SelectTrigger>
                       <SelectContent>
-                        {mockStudents.map((student) => (
+                        {students.map((student) => (
                           <SelectItem key={student.id} value={student.id.toString()}>
-                            {student.name}
+                            {student.user.name}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -616,9 +528,9 @@ export default function TeacherDashboard() {
                       <SelectValue placeholder="Choose a student to award badge" />
                     </SelectTrigger>
                     <SelectContent>
-                      {mockStudents.map((student) => (
+                      {students.map((student) => (
                         <SelectItem key={student.id} value={student.id.toString()}>
-                          {student.name}
+                          {student.user.name}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -702,17 +614,17 @@ export default function TeacherDashboard() {
                     <div>
                       <Label>Select Students</Label>
                       <div className="border rounded-lg p-3 space-y-2 max-h-40 overflow-y-auto">
-                        {mockStudents.map((student) => (
+                        {students.map((student) => (
                           <div key={student.id} className="flex items-center space-x-2">
                             <input
                               type="checkbox"
                               id={`student-${student.id}`}
-                              checked={scheduleForm.students.includes(`s${student.id}`)}
-                              onChange={() => toggleStudentSelection(`s${student.id}`)}
+                              checked={scheduleForm.students.includes(student.id)}
+                              onChange={() => toggleStudentSelection(student.id)}
                               className="rounded"
                             />
                             <label htmlFor={`student-${student.id}`} className="text-sm cursor-pointer">
-                              {student.name}
+                              {student.user.name}
                             </label>
                           </div>
                         ))}

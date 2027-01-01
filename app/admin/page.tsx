@@ -8,55 +8,53 @@ import { Progress } from "@/components/ui/progress"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Users, Award, Building, BarChart3, Download, LogOut, UserPlus, Settings } from "lucide-react"
-
-// Mock data
-const mockData = {
-  centers: [
-    { id: 1, name: "Main Center", students: 45, teachers: 8, avgXP: 1250 },
-    { id: 2, name: "North Branch", students: 32, teachers: 6, avgXP: 980 },
-    { id: 3, name: "South Branch", students: 28, teachers: 5, avgXP: 1100 },
-    { id: 4, name: "East Branch", students: 38, teachers: 7, avgXP: 1180 },
-  ],
-  analytics: {
-    totalStudents: 143,
-    totalTeachers: 26,
-    totalXP: 156780,
-    badgesAwarded: 234,
-    attendanceRate: 87,
-    academicProgress: 78,
-  },
-  topStudents: [
-    { name: "Priya Sharma", center: "Main Center", xp: 2450, badges: 12 },
-    { name: "Rahul Kumar", center: "North Branch", xp: 2380, badges: 11 },
-    { name: "Anita Singh", center: "South Branch", xp: 2290, badges: 10 },
-    { name: "Vikram Patel", center: "East Branch", xp: 2150, badges: 9 },
-  ],
-}
+import { apiClient, getStoredUser, logout } from "@/lib/api-client"
+import type { AdminAnalytics, SessionUser, StudentRecord } from "@/lib/api-client"
 
 export default function AdminDashboard() {
-  const [user, setUser] = useState<any>(null)
-  const [selectedCenter, setSelectedCenter] = useState("all")
+  const [user, setUser] = useState<SessionUser | null>(null)
+  const [analytics, setAnalytics] = useState<AdminAnalytics | null>(null)
+  const [teachers, setTeachers] = useState<Array<{ id: string }>>([])
+  const [students, setStudents] = useState<StudentRecord[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState("")
 
   useEffect(() => {
-    const userData = localStorage.getItem("user")
-    if (userData) {
-      const parsedUser = JSON.parse(userData)
-      // Check for both uppercase and lowercase for compatibility
-      if (parsedUser.role !== "ADMIN" && parsedUser.role !== "admin") {
-        alert("Access denied. Admin role required.")
-        window.location.href = "/"
-        return
-      }
-      setUser(parsedUser)
-    } else {
-      window.location.href = "/"
+    const currentUser = getStoredUser()
+    if (!currentUser || currentUser.role !== "ADMIN") {
+      logout()
+      return
     }
+    setUser(currentUser)
+    void loadDashboard()
   }, [])
 
-  const handleLogout = () => {
-    localStorage.removeItem("user")
-    window.location.href = "/"
+  const loadDashboard = async () => {
+    setLoading(true)
+    try {
+      const [analyticsResponse, teachersResponse, studentsResponse] = await Promise.all([
+        apiClient.getAnalytics(),
+        apiClient.getTeachers(),
+        apiClient.getStudents(),
+      ])
+      setAnalytics(analyticsResponse.data)
+      setTeachers(teachersResponse.data)
+      setStudents(studentsResponse.data)
+    } catch (error) {
+      console.error("Error loading admin dashboard:", error)
+      setError(error instanceof Error ? error.message : "Failed to load dashboard")
+    } finally {
+      setLoading(false)
+    }
   }
+
+  const goals = students.flatMap((student) => student.goals)
+  const averageGoalProgress = goals.length
+    ? Math.round(goals.reduce((total, goal) => total + goal.progress, 0) / goals.length)
+    : 0
+  const averageXP = analytics && analytics.totalStudents
+    ? Math.round(analytics.totalXP / analytics.totalStudents)
+    : 0
 
   if (!user) {
     return <div>Loading...</div>
@@ -74,7 +72,7 @@ export default function AdminDashboard() {
             </div>
             <div className="flex items-center gap-4">
               <Badge variant="secondary">Admin</Badge>
-              <Button variant="outline" onClick={handleLogout}>
+              <Button variant="outline" onClick={logout}>
                 <LogOut className="h-4 w-4 mr-2" />
                 Logout
               </Button>
@@ -84,6 +82,8 @@ export default function AdminDashboard() {
       </div>
 
       <div className="container mx-auto px-4 py-8">
+        {error && <p role="alert" className="mb-6 text-red-700">{error}</p>}
+        {loading && <p className="mb-6 text-gray-600">Loading dashboard data...</p>}
         {/* Overview Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
           <Card>
@@ -91,7 +91,7 @@ export default function AdminDashboard() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-gray-600">Total Students</p>
-                  <p className="text-3xl font-bold">{mockData.analytics.totalStudents}</p>
+                  <p className="text-3xl font-bold">{analytics?.totalStudents ?? "—"}</p>
                 </div>
                 <Users className="h-8 w-8 text-blue-500" />
               </div>
@@ -103,7 +103,7 @@ export default function AdminDashboard() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-gray-600">Total Teachers</p>
-                  <p className="text-3xl font-bold">{mockData.analytics.totalTeachers}</p>
+                  <p className="text-3xl font-bold">{loading ? "…" : teachers.length}</p>
                 </div>
                 <UserPlus className="h-8 w-8 text-green-500" />
               </div>
@@ -115,7 +115,7 @@ export default function AdminDashboard() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-gray-600">Total XP Earned</p>
-                  <p className="text-3xl font-bold">{mockData.analytics.totalXP.toLocaleString()}</p>
+                  <p className="text-3xl font-bold">{analytics?.totalXP.toLocaleString() ?? "—"}</p>
                 </div>
                 <Award className="h-8 w-8 text-yellow-500" />
               </div>
@@ -127,7 +127,7 @@ export default function AdminDashboard() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-gray-600">Badges Awarded</p>
-                  <p className="text-3xl font-bold">{mockData.analytics.badgesAwarded}</p>
+                  <p className="text-3xl font-bold">{analytics?.badgesAwarded ?? "—"}</p>
                 </div>
                 <Award className="h-8 w-8 text-purple-500" />
               </div>
@@ -149,24 +149,25 @@ export default function AdminDashboard() {
               <Card>
                 <CardHeader>
                   <CardTitle>Centers Overview</CardTitle>
-                  <CardDescription>Performance across all centers</CardDescription>
+                  <CardDescription>Performance in your center</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-4">
-                    {mockData.centers.map((center) => (
-                      <div key={center.id} className="flex items-center justify-between p-4 border rounded-lg">
+                    {analytics && (
+                      <div className="flex items-center justify-between p-4 border rounded-lg">
                         <div>
-                          <h3 className="font-semibold">{center.name}</h3>
+                          <h3 className="font-semibold">{user.center}</h3>
                           <p className="text-sm text-gray-600">
-                            {center.students} students • {center.teachers} teachers
+                            {analytics.totalStudents} students • {teachers.length} teachers
                           </p>
                         </div>
                         <div className="text-right">
-                          <p className="font-semibold">{center.avgXP} XP</p>
+                          <p className="font-semibold">{averageXP} XP</p>
                           <p className="text-sm text-gray-600">Avg per student</p>
                         </div>
                       </div>
-                    ))}
+                    )}
+                    {!loading && !analytics && <p className="text-gray-600">No center data available.</p>}
                   </div>
                 </CardContent>
               </Card>
@@ -175,11 +176,11 @@ export default function AdminDashboard() {
               <Card>
                 <CardHeader>
                   <CardTitle>Top Performing Students</CardTitle>
-                  <CardDescription>Across all centers</CardDescription>
+                  <CardDescription>Within your center</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-4">
-                    {mockData.topStudents.map((student, index) => (
+                    {(analytics?.topStudents ?? []).map((student, index) => (
                       <div key={index} className="flex items-center justify-between">
                         <div className="flex items-center gap-3">
                           <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
@@ -196,6 +197,9 @@ export default function AdminDashboard() {
                         </div>
                       </div>
                     ))}
+                    {!loading && analytics?.topStudents.length === 0 && (
+                      <p className="text-gray-600">No student data available.</p>
+                    )}
                   </div>
                 </CardContent>
               </Card>
@@ -213,25 +217,25 @@ export default function AdminDashboard() {
                   <div>
                     <div className="flex justify-between mb-2">
                       <span className="text-sm font-medium">Attendance Rate</span>
-                      <span className="text-sm text-gray-600">{mockData.analytics.attendanceRate}%</span>
+                      <span className="text-sm text-gray-600">{analytics?.averageAttendance ?? 0}%</span>
                     </div>
-                    <Progress value={mockData.analytics.attendanceRate} className="h-2" />
+                    <Progress value={analytics?.averageAttendance ?? 0} className="h-2" />
                   </div>
 
                   <div>
                     <div className="flex justify-between mb-2">
-                      <span className="text-sm font-medium">Academic Progress</span>
-                      <span className="text-sm text-gray-600">{mockData.analytics.academicProgress}%</span>
+                      <span className="text-sm font-medium">Average Goal Progress</span>
+                      <span className="text-sm text-gray-600">{averageGoalProgress}%</span>
                     </div>
-                    <Progress value={mockData.analytics.academicProgress} className="h-2" />
+                    <Progress value={averageGoalProgress} className="h-2" />
                   </div>
 
                   <div>
                     <div className="flex justify-between mb-2">
-                      <span className="text-sm font-medium">Engagement Score</span>
-                      <span className="text-sm text-gray-600">82%</span>
+                      <span className="text-sm font-medium">Monthly Student Growth</span>
+                      <span className="text-sm text-gray-600">{analytics?.monthlyGrowth ?? 0}%</span>
                     </div>
-                    <Progress value={82} className="h-2" />
+                    <Progress value={Math.max(0, Math.min(100, analytics?.monthlyGrowth ?? 0))} className="h-2" />
                   </div>
                 </CardContent>
               </Card>
@@ -244,16 +248,16 @@ export default function AdminDashboard() {
                 <CardContent>
                   <div className="space-y-4">
                     <div className="flex justify-between items-center p-3 bg-green-50 rounded-lg">
-                      <span className="text-sm font-medium">New Students</span>
-                      <span className="text-green-600 font-semibold">+12 this month</span>
+                      <span className="text-sm font-medium">Monthly student growth</span>
+                      <span className="text-green-600 font-semibold">{analytics?.monthlyGrowth ?? 0}%</span>
                     </div>
                     <div className="flex justify-between items-center p-3 bg-blue-50 rounded-lg">
-                      <span className="text-sm font-medium">XP Growth</span>
-                      <span className="text-blue-600 font-semibold">+15% this month</span>
+                      <span className="text-sm font-medium">Total XP</span>
+                      <span className="text-blue-600 font-semibold">{analytics?.totalXP.toLocaleString() ?? 0} XP</span>
                     </div>
                     <div className="flex justify-between items-center p-3 bg-purple-50 rounded-lg">
-                      <span className="text-sm font-medium">Badge Awards</span>
-                      <span className="text-purple-600 font-semibold">+28 this month</span>
+                      <span className="text-sm font-medium">Badges awarded</span>
+                      <span className="text-purple-600 font-semibold">{analytics?.badgesAwarded ?? 0}</span>
                     </div>
                   </div>
                 </CardContent>
@@ -316,11 +320,7 @@ export default function AdminDashboard() {
                           <SelectValue placeholder="Select center" />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="all">All Centers</SelectItem>
-                          <SelectItem value="main">Main Center</SelectItem>
-                          <SelectItem value="north">North Branch</SelectItem>
-                          <SelectItem value="south">South Branch</SelectItem>
-                          <SelectItem value="east">East Branch</SelectItem>
+                          <SelectItem value={user.center}>{user.center}</SelectItem>
                         </SelectContent>
                       </Select>
 

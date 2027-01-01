@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useLanguage } from "@/context/language-context"
 import { Download, Eye, FileText } from "lucide-react"
+import { apiClient } from "@/lib/api-client"
 
 interface StudyMaterial {
   id: string
@@ -24,6 +25,7 @@ export default function NotesPage() {
   const { t } = useLanguage()
   const [materials, setMaterials] = useState<StudyMaterial[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState("")
 
   useEffect(() => {
     fetchMaterials()
@@ -31,15 +33,29 @@ export default function NotesPage() {
 
   const fetchMaterials = async () => {
     try {
-      const user = JSON.parse(localStorage.getItem("user") || "{}")
-      const res = await fetch(`/api/study-materials?studentId=${user.id}`)
-      const data = await res.json()
-
-      if (data.success) {
-        setMaterials(data.data)
-      }
+      const result = await apiClient.getStudyMaterials()
+      setMaterials(result.data.flatMap((material) => {
+        const category = material.category === "CLASS_NOTES"
+          ? "classNotes"
+          : material.category === "ASSIGNMENTS"
+            ? "assignments"
+            : material.category === "REFERENCE_BOOKS"
+              ? "referenceBooks"
+              : undefined
+        if (!category) return []
+        return [{
+          id: material.id,
+          title: material.title,
+          description: material.description ?? "",
+          category,
+          fileUrl: material.fileUrl,
+          fileName: material.fileName,
+          uploadedAt: material.uploadedAt,
+        }]
+      }))
     } catch (error) {
       console.error("Failed to fetch materials:", error)
+      setError(error instanceof Error ? error.message : "Failed to load study materials")
     } finally {
       setLoading(false)
     }
@@ -72,6 +88,8 @@ export default function NotesPage() {
 
         {loading ? (
           <div className="text-center py-12">Loading...</div>
+        ) : error ? (
+          <p role="alert" className="text-center py-12 text-red-700">{error}</p>
         ) : (
           <Tabs defaultValue="classNotes" className="w-full">
             <TabsList className="grid w-full grid-cols-3 lg:w-auto mb-8">

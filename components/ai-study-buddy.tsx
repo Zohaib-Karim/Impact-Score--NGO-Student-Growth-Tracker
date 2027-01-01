@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Loader2, Send, X, MessageCircle } from "lucide-react"
 import { useLanguage } from "@/context/language-context"
+import { apiClient } from "@/lib/api-client"
 
 interface Message {
   id: string
@@ -17,16 +18,13 @@ interface Message {
   timestamp: string
 }
 
-interface AIStudyBuddyProps {
-  studentId: string
-}
-
-export function AIStudyBuddy({ studentId }: AIStudyBuddyProps) {
+export function AIStudyBuddy() {
   const { t, language } = useLanguage()
   const [isOpen, setIsOpen] = useState(false)
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState("")
   const [isLoading, setIsLoading] = useState(false)
+  const [error, setError] = useState("")
   const scrollRef = useRef<HTMLDivElement>(null)
 
   // Fetch chat history on open
@@ -45,13 +43,16 @@ export function AIStudyBuddy({ studentId }: AIStudyBuddyProps) {
 
   const fetchChatHistory = async () => {
     try {
-      const res = await fetch(`/api/ai-chat?studentId=${studentId}`)
-      const data = await res.json()
-      if (data.success) {
-        setMessages(data.data)
-      }
+      const result = await apiClient.getChatHistory()
+      setMessages(result.data.map((message) => ({
+        id: message.id,
+        role: message.role === "USER" ? "user" : "assistant",
+        content: message.content,
+        timestamp: message.createdAt,
+      })))
     } catch (error) {
       console.error("Failed to fetch chat history:", error)
+      setError(error instanceof Error ? error.message : "Failed to load chat history")
     }
   }
 
@@ -60,6 +61,7 @@ export function AIStudyBuddy({ studentId }: AIStudyBuddyProps) {
     if (!input.trim()) return
 
     setIsLoading(true)
+    setError("")
 
     try {
       // Add user message optimistically
@@ -73,25 +75,17 @@ export function AIStudyBuddy({ studentId }: AIStudyBuddyProps) {
       setInput("")
 
       // Send to API
-      const res = await fetch("/api/ai-chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ studentId, message: input, language }),
-      })
-
-      const data = await res.json()
-
-      if (data.success) {
-        const assistantMsg: Message = {
-          id: (Date.now() + 1).toString(),
-          role: "assistant",
-          content: data.data.aiResponse,
-          timestamp: new Date().toISOString(),
-        }
-        setMessages((prev) => [...prev, assistantMsg])
+      const result = await apiClient.sendChatMessage(input, language)
+      const assistantMsg: Message = {
+        id: (Date.now() + 1).toString(),
+        role: "assistant",
+        content: result.data.aiResponse,
+        timestamp: new Date().toISOString(),
       }
+      setMessages((prev) => [...prev, assistantMsg])
     } catch (error) {
       console.error("Failed to send message:", error)
+      setError(error instanceof Error ? error.message : "Failed to send message")
     } finally {
       setIsLoading(false)
     }
@@ -127,6 +121,7 @@ export function AIStudyBuddy({ studentId }: AIStudyBuddyProps) {
 
       {/* Messages */}
       <ScrollArea className="h-64 p-4 space-y-4">
+        {error && <p role="alert" className="mb-3 text-sm text-red-600">{error}</p>}
         {messages.length === 0 ? (
           <div className="text-center py-8 text-gray-500">
             <MessageCircle className="h-12 w-12 mx-auto mb-2 opacity-50" />

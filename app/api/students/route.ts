@@ -25,6 +25,7 @@ export async function GET(request: NextRequest) {
         user: { select: { name: true, email: true } },
         badges: true,
         goals: true,
+        xpTransactions: { orderBy: { createdAt: "desc" }, take: 1 },
       },
       orderBy: { createdAt: "asc" },
     })

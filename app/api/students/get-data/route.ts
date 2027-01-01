@@ -31,6 +31,7 @@ export async function GET(request: NextRequest) {
         user: { select: { name: true } },
         badges: { orderBy: { earnedDate: "desc" } },
         goals: { orderBy: { deadline: "asc" } },
+        xpTransactions: { orderBy: { createdAt: "desc" }, take: 5 },
       },
     })
     if (!student) return NextResponse.json({ error: "Student not found" }, { status: 404 })
@@ -48,10 +49,11 @@ export async function GET(request: NextRequest) {
         nextLevelXP: student.level * 1500,
         badges: student.badges,
         goals: student.goals,
+        xpTransactions: student.xpTransactions,
         attendance: student.attendance,
         center: student.center,
         totalBadges: student.badges.length,
-        streak: 0,
+        streak: null,
         rank: higherRankedStudents + 1,
       }
     })

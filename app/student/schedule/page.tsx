@@ -5,6 +5,7 @@ export const dynamic = "force-dynamic"
 import { useState, useEffect } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { useLanguage } from "@/context/language-context"
+import { apiClient } from "@/lib/api-client"
 
 interface ScheduleItem {
   id: string
@@ -22,6 +23,7 @@ export default function SchedulePage() {
   const { t, language } = useLanguage()
   const [schedule, setSchedule] = useState<ScheduleItem[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState("")
 
   useEffect(() => {
     fetchSchedule()
@@ -29,25 +31,19 @@ export default function SchedulePage() {
 
   const fetchSchedule = async () => {
     try {
-      const user = JSON.parse(localStorage.getItem("user") || "{}")
-      const res = await fetch(`/api/schedule?studentId=${user.id}`)
-      const data = await res.json()
-
-      if (data.success) {
-        // Transform data for display
-        const transformed = data.data.map((s: any) => ({
-          id: s.id,
-          subject: s.subject,
-          dayOfWeek: s.dayOfWeek,
-          startTime: s.startTime,
-          endTime: s.endTime,
-          room: s.room,
-          teacher: "Ms. Patel", // From teacher name
-        }))
-        setSchedule(transformed)
-      }
+      const result = await apiClient.getSchedules()
+      setSchedule(result.data.map((item) => ({
+        id: item.id,
+        subject: item.subject,
+        dayOfWeek: item.dayOfWeek,
+        startTime: item.startTime,
+        endTime: item.endTime,
+        room: item.room,
+        teacher: item.teacher?.user.name ?? "",
+      })))
     } catch (error) {
       console.error("Failed to fetch schedule:", error)
+      setError(error instanceof Error ? error.message : "Failed to load schedule")
     } finally {
       setLoading(false)
     }
@@ -71,6 +67,8 @@ export default function SchedulePage() {
 
         {loading ? (
           <div className="text-center py-12">Loading...</div>
+        ) : error ? (
+          <p role="alert" className="text-center py-12 text-red-700">{error}</p>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {groupedByDay.map((dayGroup) => (

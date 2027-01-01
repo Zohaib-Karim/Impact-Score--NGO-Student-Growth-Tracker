@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { useLanguage } from "@/context/language-context"
 import { ExternalLink, Clock } from "lucide-react"
+import { apiClient } from "@/lib/api-client"
 
 interface LiveClass {
   id: string
@@ -22,6 +23,7 @@ export default function LiveClassesPage() {
   const { t } = useLanguage()
   const [classes, setClasses] = useState<LiveClass[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState("")
 
   useEffect(() => {
     fetchLiveClasses()
@@ -29,23 +31,18 @@ export default function LiveClassesPage() {
 
   const fetchLiveClasses = async () => {
     try {
-      const user = JSON.parse(localStorage.getItem("user") || "{}")
-      const res = await fetch(`/api/live-classes?studentId=${user.id}`)
-      const data = await res.json()
-
-      if (data.success) {
-        const transformed = data.data.map((c: any) => ({
-          id: c.id,
-          title: c.title,
-          description: c.description,
-          googleMeetLink: c.googleMeetLink,
-          scheduledTime: c.scheduledTime,
-          teacher: "Ms. Patel",
-        }))
-        setClasses(transformed)
-      }
+      const result = await apiClient.getLiveClasses()
+      setClasses(result.data.map((item) => ({
+        id: item.id,
+        title: item.title,
+        description: item.description ?? "",
+        googleMeetLink: item.googleMeetLink,
+        scheduledTime: item.scheduledTime,
+        teacher: item.teacher.user.name,
+      })))
     } catch (error) {
       console.error("Failed to fetch live classes:", error)
+      setError(error instanceof Error ? error.message : "Failed to load live classes")
     } finally {
       setLoading(false)
     }
@@ -65,6 +62,8 @@ export default function LiveClassesPage() {
 
         {loading ? (
           <div className="text-center py-12">Loading...</div>
+        ) : error ? (
+          <p role="alert" className="text-center py-12 text-red-700">{error}</p>
         ) : classes.length === 0 ? (
           <Card>
             <CardContent className="text-center py-12">

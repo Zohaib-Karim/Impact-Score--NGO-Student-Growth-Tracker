@@ -1,34 +1,23 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { useRouter } from "next/navigation"
 import StudentDashboardContent from "./student-dashboard-content"
+import { getStoredUser, logout } from "@/lib/api-client"
+import type { SessionUser } from "@/lib/api-client"
 
 export function StudentDashboardWrapper() {
-  const [user, setUser] = useState<any>(null)
+  const [user, setUser] = useState<SessionUser | null>(null)
   const [isLoading, setIsLoading] = useState(true)
-  const router = useRouter()
 
   useEffect(() => {
-    try {
-      const userData = localStorage.getItem("user")
-      if (userData) {
-        const parsedUser = JSON.parse(userData)
-        // Check for both uppercase and lowercase for compatibility
-        if (parsedUser.role !== "STUDENT" && parsedUser.role !== "student") {
-          window.location.href = "/"
-          return
-        }
-        setUser(parsedUser)
-      } else {
-        window.location.href = "/"
-      }
-    } catch (error) {
-      console.error("Failed to load user:", error)
-      window.location.href = "/"
-    } finally {
+    const currentUser = getStoredUser()
+    if (currentUser?.role !== "STUDENT") {
+      logout()
       setIsLoading(false)
+      return
     }
+    setUser(currentUser)
+    setIsLoading(false)
   }, [])
 
   if (isLoading) {
@@ -46,5 +35,5 @@ export function StudentDashboardWrapper() {
     return null
   }
 
-  return <StudentDashboardContent user={user} />
+  return <StudentDashboardContent />
 }

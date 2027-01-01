@@ -7,102 +7,75 @@ import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Award, TrendingUp, Calendar, LogOut, MessageSquare, BookOpen, Target, Star } from "lucide-react"
-
-// Mock data for parent's children
-const childrenData = [
-  {
-    id: 1,
-    name: "Priya Sharma",
-    level: 5,
-    xp: 1250,
-    nextLevelXP: 1500,
-    badges: 8,
-    rank: 3,
-    attendance: 95,
-    recentActivities: [
-      { activity: "Completed math homework", xp: 25, date: "2024-01-20" },
-      { activity: "Perfect attendance this week", xp: 50, date: "2024-01-19" },
-      { activity: "Helped classmate with reading", xp: 30, date: "2024-01-18" },
-    ],
-    goals: [
-      { goal: "Read 5 books this month", progress: 60, deadline: "2024-01-31" },
-      { goal: "Improve handwriting", progress: 80, deadline: "2024-02-15" },
-    ],
-    subjects: [
-      { name: "Mathematics", score: 85 },
-      { name: "Science", score: 92 },
-      { name: "English", score: 78 },
-      { name: "Social Studies", score: 88 },
-    ],
-    teacherNotes: [
-      {
-        note: "Priya showed excellent improvement in mathematics this week!",
-        teacher: "Ms. Patel",
-        date: "2024-01-18",
-      },
-      { note: "Great participation in class discussions.", teacher: "Mr. Kumar", date: "2024-01-15" },
-    ],
-  },
-  {
-    id: 2,
-    name: "Arjun Sharma",
-    level: 3,
-    xp: 780,
-    nextLevelXP: 1000,
-    badges: 5,
-    rank: 8,
-    attendance: 88,
-    recentActivities: [
-      { activity: "Completed art project", xp: 35, date: "2024-01-19" },
-      { activity: "Good behavior in class", xp: 15, date: "2024-01-18" },
-    ],
-    goals: [
-      { goal: "Improve attendance", progress: 70, deadline: "2024-02-28" },
-      { goal: "Learn new vocabulary", progress: 45, deadline: "2024-02-15" },
-    ],
-    subjects: [
-      { name: "Mathematics", score: 72 },
-      { name: "Science", score: 80 },
-      { name: "English", score: 85 },
-      { name: "Art", score: 95 },
-    ],
-    teacherNotes: [
-      { note: "Arjun is very creative and excels in art class.", teacher: "Ms. Singh", date: "2024-01-17" },
-    ],
-  },
-]
+import { Award, TrendingUp, Calendar, LogOut, MessageSquare, Target, Star } from "lucide-react"
+import { apiClient, getStoredUser, logout } from "@/lib/api-client"
+import type { SessionUser, StudentDashboardData, StudentRecord } from "@/lib/api-client"
 
 export default function ParentDashboard() {
-  const [user, setUser] = useState<any>(null)
-  const [selectedChild, setSelectedChild] = useState("1")
+  const [user, setUser] = useState<SessionUser | null>(null)
+  const [children, setChildren] = useState<StudentRecord[]>([])
+  const [selectedChild, setSelectedChild] = useState("")
+  const [childDetails, setChildDetails] = useState<StudentDashboardData | null>(null)
+  const [loadingChildren, setLoadingChildren] = useState(true)
+  const [loadingDetails, setLoadingDetails] = useState(false)
+  const [error, setError] = useState("")
 
   useEffect(() => {
-    const userData = localStorage.getItem("user")
-    if (userData) {
-      const parsedUser = JSON.parse(userData)
-      // Check for both uppercase and lowercase for compatibility
-      if (parsedUser.role !== "PARENT" && parsedUser.role !== "parent") {
-        alert("Access denied. Parent role required.")
-        window.location.href = "/"
-        return
+    const loadChildren = async () => {
+      try {
+        const response = await apiClient.getStudents()
+        setChildren(response.data)
+        setSelectedChild(response.data[0]?.id ?? "")
+      } catch (error) {
+        setError(error instanceof Error ? error.message : "Failed to load children")
+      } finally {
+        setLoadingChildren(false)
       }
-      setUser(parsedUser)
-    } else {
-      window.location.href = "/"
     }
+    const currentUser = getStoredUser()
+    if (!currentUser || currentUser.role !== "PARENT") {
+      logout()
+      return
+    }
+    setUser(currentUser)
+    void loadChildren()
   }, [])
 
-  const handleLogout = () => {
-    localStorage.removeItem("user")
-    window.location.href = "/"
+  useEffect(() => {
+    if (!selectedChild) return
+    let cancelled = false
+    setError("")
+    setChildDetails(null)
+    setLoadingDetails(true)
+    apiClient.getStudentData(selectedChild)
+      .then((result) => {
+        if (!cancelled) setChildDetails(result.data)
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setError(error instanceof Error ? error.message : "Failed to load child details")
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingDetails(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [selectedChild])
+
+  if (!user || loadingChildren) return <div className="p-8 text-center">Loading...</div>
+  if (children.length === 0) {
+    return (
+      <div className="p-8 text-center">
+        {error ? <p role="alert" className="mb-4 text-red-700">{error}</p> : <p>No children are linked to this account yet.</p>}
+        <Button variant="outline" onClick={logout}>Logout</Button>
+      </div>
+    )
   }
 
-  if (!user) {
-    return <div>Loading...</div>
-  }
-
-  const currentChild = childrenData.find((child) => child.id.toString() === selectedChild) || childrenData[0]
+  const currentChild = children.find((child) => child.id === selectedChild) ?? children[0]
+  const nextLevelXP = childDetails?.nextLevelXP ?? currentChild.level * 1500
+  const recentActivities = childDetails?.xpTransactions ?? []
+  const rank = childDetails?.rank
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -116,7 +89,7 @@ export default function ParentDashboard() {
             </div>
             <div className="flex items-center gap-4">
               <Badge variant="secondary">Parent</Badge>
-              <Button variant="outline" onClick={handleLogout}>
+              <Button variant="outline" onClick={logout}>
                 <LogOut className="h-4 w-4 mr-2" />
                 Logout
               </Button>
@@ -126,6 +99,7 @@ export default function ParentDashboard() {
       </div>
 
       <div className="container mx-auto px-4 py-8">
+        {error && <p role="alert" className="mb-6 text-red-700">{error}</p>}
         {/* Child Selector */}
         <Card className="mb-8">
           <CardHeader>
@@ -138,13 +112,14 @@ export default function ParentDashboard() {
                 <SelectValue placeholder="Select a child" />
               </SelectTrigger>
               <SelectContent>
-                {childrenData.map((child) => (
-                  <SelectItem key={child.id} value={child.id.toString()}>
-                    {child.name} - Level {child.level}
+                {children.map((child) => (
+                  <SelectItem key={child.id} value={child.id}>
+                    {child.user.name} - Level {child.level}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            {loadingDetails && <p className="mt-3 text-sm text-gray-600">Loading child progress...</p>}
           </CardContent>
         </Card>
 
@@ -178,8 +153,8 @@ export default function ParentDashboard() {
             <CardContent className="pt-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm font-medium text-gray-600">Class Rank</p>
-                  <p className="text-3xl font-bold">#{currentChild.rank}</p>
+                  <p className="text-sm font-medium text-gray-600">Rank among linked children</p>
+                  <p className="text-3xl font-bold">{rank ? `#${rank}` : "—"}</p>
                 </div>
                 <TrendingUp className="h-8 w-8 text-green-500" />
               </div>
@@ -202,9 +177,9 @@ export default function ParentDashboard() {
         {/* Level Progress */}
         <Card className="mb-8">
           <CardHeader>
-            <CardTitle>{currentChild.name}'s Level Progress</CardTitle>
+            <CardTitle>{currentChild.user.name}'s Level Progress</CardTitle>
             <CardDescription>
-              {currentChild.nextLevelXP - currentChild.xp} XP needed to reach Level {currentChild.level + 1}
+              {Math.max(0, nextLevelXP - currentChild.xp)} XP needed to reach Level {currentChild.level + 1}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -213,9 +188,9 @@ export default function ParentDashboard() {
                 <span>Level {currentChild.level}</span>
                 <span>Level {currentChild.level + 1}</span>
               </div>
-              <Progress value={(currentChild.xp / currentChild.nextLevelXP) * 100} className="h-3" />
+              <Progress value={Math.min(100, (currentChild.xp / nextLevelXP) * 100)} className="h-3" />
               <p className="text-center text-sm text-gray-600">
-                {currentChild.xp} / {currentChild.nextLevelXP} XP
+                {currentChild.xp} / {nextLevelXP} XP
               </p>
             </div>
           </CardContent>
@@ -239,13 +214,15 @@ export default function ParentDashboard() {
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-4">
-                    {currentChild.recentActivities.map((activity, index) => (
-                      <div key={index} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                    {recentActivities.length === 0 ? (
+                      <p className="text-sm text-gray-600">No XP activity recorded yet.</p>
+                    ) : recentActivities.map((activity) => (
+                      <div key={activity.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
                         <div>
-                          <p className="font-medium text-sm">{activity.activity}</p>
-                          <p className="text-xs text-gray-600">{activity.date}</p>
+                          <p className="font-medium text-sm">{activity.note || activity.category}</p>
+                          <p className="text-xs text-gray-600">{new Date(activity.createdAt).toLocaleDateString()}</p>
                         </div>
-                        <Badge variant="secondary">+{activity.xp} XP</Badge>
+                        <Badge variant="secondary">+{activity.amount} XP</Badge>
                       </div>
                     ))}
                   </div>
@@ -255,21 +232,16 @@ export default function ParentDashboard() {
               <Card>
                 <CardHeader>
                   <CardTitle>Badge Collection</CardTitle>
-                  <CardDescription>{currentChild.badges} badges earned</CardDescription>
+                  <CardDescription>{currentChild.badges.length} badges earned</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <div className="grid grid-cols-2 gap-4">
-                    {[
-                      { name: "Good Student", color: "bg-blue-100 text-blue-800" },
-                      { name: "Perfect Attendance", color: "bg-green-100 text-green-800" },
-                      { name: "Helper", color: "bg-purple-100 text-purple-800" },
-                      { name: "Quick Learner", color: "bg-yellow-100 text-yellow-800" },
-                    ].map((badge, index) => (
-                      <div key={index} className="text-center p-3 border rounded-lg">
-                        <Award className="h-8 w-8 mx-auto mb-2 text-yellow-500" />
-                        <div
-                          className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${badge.color}`}
-                        >
+                    {currentChild.badges.length === 0 ? (
+                      <p className="col-span-2 text-center text-gray-600">No badges earned yet.</p>
+                    ) : currentChild.badges.map((badge) => (
+                      <div key={badge.id} className="text-center p-3 border rounded-lg">
+                        <span className="mb-2 block text-3xl">{badge.icon || "🏆"}</span>
+                        <div className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
                           {badge.name}
                         </div>
                       </div>
@@ -284,17 +256,19 @@ export default function ParentDashboard() {
             <Card>
               <CardHeader>
                 <CardTitle>Activity History</CardTitle>
-                <CardDescription>Detailed view of {currentChild.name}'s activities</CardDescription>
+                <CardDescription>Detailed view of {currentChild.user.name}'s activities</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
-                  {currentChild.recentActivities.map((activity, index) => (
-                    <div key={index} className="border rounded-lg p-4">
+                  {recentActivities.length === 0 ? (
+                    <p className="text-gray-600">No XP activity recorded yet.</p>
+                  ) : recentActivities.map((activity) => (
+                    <div key={activity.id} className="border rounded-lg p-4">
                       <div className="flex items-center justify-between mb-2">
-                        <h3 className="font-semibold">{activity.activity}</h3>
-                        <Badge variant="outline">+{activity.xp} XP</Badge>
+                        <h3 className="font-semibold">{activity.note || activity.category}</h3>
+                        <Badge variant="outline">+{activity.amount} XP</Badge>
                       </div>
-                      <p className="text-sm text-gray-600">Date: {activity.date}</p>
+                      <p className="text-sm text-gray-600">Date: {new Date(activity.createdAt).toLocaleDateString()}</p>
                     </div>
                   ))}
                 </div>
@@ -306,14 +280,16 @@ export default function ParentDashboard() {
             <Card>
               <CardHeader>
                 <CardTitle>Personal Goals</CardTitle>
-                <CardDescription>Track {currentChild.name}'s progress towards their goals</CardDescription>
+                <CardDescription>Track {currentChild.user.name}'s progress towards their goals</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="space-y-6">
-                  {currentChild.goals.map((goal, index) => (
-                    <div key={index} className="border rounded-lg p-4 space-y-3">
+                  {currentChild.goals.length === 0 ? (
+                    <p className="text-gray-600">No goals have been set yet.</p>
+                  ) : currentChild.goals.map((goal) => (
+                    <div key={goal.id} className="border rounded-lg p-4 space-y-3">
                       <div className="flex items-center justify-between">
-                        <h3 className="font-semibold">{goal.goal}</h3>
+                        <h3 className="font-semibold">{goal.title}</h3>
                         <Badge variant="outline">
                           <Target className="h-3 w-3 mr-1" />
                           {goal.deadline}
@@ -341,18 +317,7 @@ export default function ParentDashboard() {
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
-                  {currentChild.subjects.map((subject, index) => (
-                    <div key={index} className="space-y-2">
-                      <div className="flex justify-between">
-                        <span className="text-sm font-medium flex items-center gap-2">
-                          <BookOpen className="h-4 w-4" />
-                          {subject.name}
-                        </span>
-                        <span className="text-sm text-gray-600">{subject.score}%</span>
-                      </div>
-                      <Progress value={subject.score} className="h-2" />
-                    </div>
-                  ))}
+                  <p className="text-gray-600">Subject performance is not recorded yet.</p>
                 </div>
               </CardContent>
             </Card>
@@ -366,19 +331,11 @@ export default function ParentDashboard() {
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
-                  {currentChild.teacherNotes.map((note, index) => (
-                    <div key={index} className="border rounded-lg p-4 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-sm">{note.teacher}</span>
-                        <span className="text-xs text-gray-600">{note.date}</span>
-                      </div>
-                      <p className="text-sm">{note.note}</p>
-                    </div>
-                  ))}
+                  <p className="text-gray-600">No teacher communications are available yet.</p>
 
-                  <Button className="w-full bg-transparent" variant="outline">
+                  <Button className="w-full bg-transparent" variant="outline" disabled>
                     <MessageSquare className="h-4 w-4 mr-2" />
-                    Send Message to Teacher
+                    Messaging is unavailable
                   </Button>
                 </div>
               </CardContent>

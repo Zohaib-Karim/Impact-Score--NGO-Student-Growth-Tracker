@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Heart, User, LogOut, Settings } from "lucide-react"
+import { logout } from "@/lib/api-client"
 
 interface NavbarProps {
   user?: {
@@ -14,11 +15,6 @@ interface NavbarProps {
 }
 
 export function Navbar({ user }: NavbarProps) {
-  const handleLogout = () => {
-    localStorage.removeItem("user")
-    window.location.href = "/"
-  }
-
   return (
     <nav className="bg-white shadow-sm border-b">
       <div className="container mx-auto px-4">
@@ -44,7 +40,7 @@ export function Navbar({ user }: NavbarProps) {
                     <Settings className="h-4 w-4 mr-2" />
                     Settings
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={handleLogout}>
+                  <DropdownMenuItem onClick={logout}>
                     <LogOut className="h-4 w-4 mr-2" />
                     Logout
                   </DropdownMenuItem>

@@ -38,6 +38,7 @@ export default function HomePage() {
 
       if (response.success) {
         localStorage.setItem("user", JSON.stringify(response.user))
+        localStorage.setItem("token", response.token)
 
         const dashboardRoutes: Record<string, string> = {
           admin: "/admin",
@@ -47,8 +48,6 @@ export default function HomePage() {
         }
 
         window.location.href = dashboardRoutes[loginData.role] || "/student"
-      } else {
-        alert(response.error || "Login failed")
       }
     } catch (error) {
       alert("Login error: " + (error instanceof Error ? error.message : "Unknown error"))
@@ -86,8 +85,6 @@ export default function HomePage() {
         alert("Registration successful! Please login.")
         setActiveTab("login")
         setRegisterData({ name: "", email: "", password: "", role: "", center: "" })
-      } else {
-        alert(response.error || "Registration failed")
       }
     } catch (error) {
       alert("Registration error: " + (error instanceof Error ? error.message : "Unknown error"))
@@ -365,7 +362,6 @@ export default function HomePage() {
                             <SelectValue placeholder="Choose role" />
                           </SelectTrigger>
                           <SelectContent className="rounded-2xl">
-                            <SelectItem value="teacher">👩‍🏫 Teacher/Volunteer</SelectItem>
                             <SelectItem value="student">🎓 Student</SelectItem>
                             <SelectItem value="parent">👨‍👩‍👧‍👦 Parent</SelectItem>
                           </SelectContent>
